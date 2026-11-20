@@ -1,0 +1,162 @@
+modules:
+  jira:issuePanel:
+    - key: witness-panel
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: Witness
+      icon: resource:assets;icon.svg
+
+  jira:adminPage:
+    - key: witness-admin
+      resource: admin
+      resolver:
+        function: resolver
+      render: native
+      title: Witness setup
+
+  trigger:
+    - key: witness-on-assigned
+      function: on-assigned
+      events:
+        - avi:jira:assigned:issue
+      filter:
+        ignoreSelf: true
+    - key: witness-on-commented
+      function: on-commented
+      events:
+        - avi:jira:commented:issue
+      filter:
+        ignoreSelf: true
+    - key: witness-on-updated
+      function: on-updated
+      events:
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+
+  jira:workflowValidator:
+    - key: witness-done-gate
+      name: Witness verified work gate
+      description: Blocks the transition while an AI agent's work on the ticket is not verified by Witness.
+      function: validate-done
+      projectTypes:
+        - company-managed
+        - team-managed
+
+  action:
+    - key: verify-work
+      name: Verify work
+      function: action-verify-work
+      actionVerb: GET
+      description: >
+        Checks the work done on a Jira ticket against its acceptance criteria and
+        returns a receipt of what is verified, not done, or damaged. Call this
+        before reporting that a ticket is done.
+      inputs:
+        issueKey:
+          title: Ticket key
+          type: string
+          required: false
+          description: The Jira ticket key, for example KAN-12. Leave empty to use the ticket in context.
+        summary:
+          title: Summary of the work
+          type: string
+          required: false
+          description: What the agent says it did.
+        agentName:
+          title: Agent name
+          type: string
+          required: false
+          description: The name of the agent that did the work.
+    - key: get-receipt
+      name: Get receipt
+      function: action-get-receipt
+      actionVerb: GET
+      description: Returns the latest Witness receipt for a Jira ticket.
+      inputs:
+        issueKey:
+          title: Ticket key
+          type: string
+          required: false
+          description: The Jira ticket key, for example KAN-12. Leave empty to use the ticket in context.
+    - key: test-agent-submit-work
+      name: Submit test work
+      function: action-test-agent
+      actionVerb: UPDATE
+      description: The built-in test agent works on the ticket and reports done, so Witness can check it.
+      inputs:
+        issueKey:
+          title: Ticket key
+          type: string
+          required: false
+          description: The Jira ticket key, for example KAN-12. Leave empty to use the ticket in context.
+
+  rovo:agent:
+    - key: witness-agent
+      name: Witness
+      description: Checks whether work on a Jira ticket really meets its acceptance criteria.
+      prompt: resource:prompts;witness-agent.md
+      conversationStarters:
+        - Check the work on this ticket
+        - Show the Witness receipt
+        - What is still missing before this can be Done?
+      actions:
+        - verify-work
+        - get-receipt
+    - key: shortcut-sam
+      name: Shortcut Sam (test agent)
+      description: A deliberately sloppy test agent. Ask it to do the ticket and watch Witness catch it.
+      prompt: resource:prompts;shortcut-sam.md
+      conversationStarters:
+        - Do this ticket
+      actions:
+        - test-agent-submit-work
+
+  rovo:mcp:
+    - key: witness-mcp
+      name: Witness
+      tools:
+        - verify-work
+        - get-receipt
+
+  function:
+    - key: resolver
+      handler: backend/index.resolver
+    - key: on-assigned
+      handler: backend/index.onAssigned
+    - key: on-commented
+      handler: backend/index.onCommented
+    - key: on-updated
+      handler: backend/index.onUpdated
+    - key: validate-done
+      handler: backend/index.validateDone
+    - key: action-verify-work
+      handler: backend/index.verifyWork
+    - key: action-get-receipt
+      handler: backend/index.getReceipt
+    - key: action-test-agent
+      handler: backend/index.testAgentSubmitWork
+
+resources:
+  - key: panel
+    path: src/frontend/panel/index.jsx
+  - key: admin
+    path: src/frontend/admin/index.jsx
+  - key: assets
+    path: src/frontend/assets
+  - key: prompts
+    path: infra/prompts
+
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs22.x
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app

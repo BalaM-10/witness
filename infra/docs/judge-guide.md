@@ -1,0 +1,30 @@
+# Witness: judge guide
+
+Time needed: about 3 minutes. No real AI agent is needed. The built-in test agent behaves like a careless one.
+
+## Setup (1 minute)
+
+1. Install Witness on your Jira site from the link on the Devpost page.
+2. Go to **Jira settings → Apps → Witness setup**.
+3. Choose any project and press **Create sample tickets**. You get three tickets labelled `witness-demo`.
+4. Optional, to see the Done gate: open that project's workflow, select the transition into **Done**, choose **Add rule**, pick **Witness verified work gate**, and save. (Jira only lets a person add workflow rules, so the app can't switch this on for you.)
+
+## Walkthrough (2 minutes)
+
+Open **"Add retry to payment service calls"** and find the **Witness** panel.
+
+| Step | What you do | What you should see |
+|---|---|---|
+| 1 | Press **Try it: run the test agent** | The agent comments "Done ✅ All acceptance criteria are complete". Witness shows **Not verified**: 2 of 3 criteria verified, 1 not done (flagged *the agent said this was done*), and one paragraph overwritten. |
+| 2 | Try to move the ticket to **Done** | Blocked, with a message that lists what's missing. (Needs step 4 of setup.) |
+| 3 | Press **Restore** on the overwritten text | The original paragraph is back in the description. A comment records who restored it. |
+| 4 | Press **Send back to agent** | Witness posts the exact list of what's missing. The agent does the rest. The receipt turns **Verified**, 3 of 3. |
+| 5 | Move the ticket to **Done** | Allowed. |
+
+Then open **"Document the on-call escalation path"** and run the test agent there. One criterion reads *"Make sure the wording is clear for new joiners"*. Witness marks it **Can't verify** and leaves the call to a person instead of guessing.
+
+## With a real agent
+
+Assign a ticket to any AI agent that has its own Jira account (Rovo agents, or a coding agent connected to Jira). Witness takes a snapshot on assignment, checks when the agent comments that it's done or moves the ticket to Done, and sends unfinished work back automatically (you can turn this off in setup).
+
+In Rovo chat, ask the **Witness** agent *"check the work on this ticket"*.

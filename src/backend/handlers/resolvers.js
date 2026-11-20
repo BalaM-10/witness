@@ -1,0 +1,95 @@
+/**
+ * Resolvers called by the frontend (issue panel and admin page).
+ * Every action that changes a ticket checks the signed-in user can edit it.
+ */
+import Resolver from '@forge/resolver';
+import { jira } from '../services/jira.js';
+import { store } from '../services/store.js';
+import { getReceiptWithTally, verifyJob, restoreDamage, sendBackToAgent, overrideGate } from '../services/jobs.js';
+import { runTestAgent, runTestAgentFix } from '../services/testAgent.js';
+import { createDemoTickets, adminState } from '../services/setup.js';
+import { gateDecision } from '../core/receipt.js';
+import { readContract } from '../core/contract.js';
+import { loadIssueState } from '../services/issueState.js';
+
+const resolver = new Resolver();
+
+const issueKeyOf = (req) => req.context?.extension?.issue?.key || req.payload?.issueKey;
+
+async function requireEdit(req) {
+  const key = issueKeyOf(req);
+  if (!key) throw new Error('No ticket in context.');
+  if (!(await jira.userCanEdit(key))) throw new Error('You need permission to edit this ticket.');
+  return key;
+}
+
+async function requireAdmin() {
+  if (!(await jira.userIsAdmin())) throw new Error('Only Jira admins can change Witness settings.');
+}
+
+function safe(fn) {
+  return async (req) => {
+    try {
+      return { ok: true, data: await fn(req) };
+    } catch (error) {
+      console.error('[witness]', error);
+      return { ok: false, error: error.message || 'Something went wrong.' };
+    }
+  };
+}
+
+async function panelView(key, receipt) {
+  const current = receipt || (await getReceiptWithTally(key));
+  if (current) return { receipt: current, gate: gateDecision(current) };
+  const { state } = await loadIssueState(key);
+  return { receipt: null, contract: readContract(state.description), gate: gateDecision(null) };
+}
+
+resolver.define('getPanel', safe(async (req) => panelView(issueKeyOf(req))));
+
+resolver.define('recheck', safe(async (req) => {
+  const key = await requireEdit(req);
+  return panelView(key, await verifyJob(key, { source: 'manual' }));
+}));
+
+resolver.define('runTestAgent', safe(async (req) => {
+  const key = await requireEdit(req);
+  return panelView(key, await runTestAgent(key));
+}));
+
+resolver.define('restore', safe(async (req) => {
+  const key = await requireEdit(req);
+  return panelView(key, await restoreDamage(key, req.payload.damageId, req.context.accountId));
+}));
+
+resolver.define('sendBack', safe(async (req) => {
+  const key = await requireEdit(req);
+  const result = await sendBackToAgent(key, { runTestAgentFix });
+  return panelView(key, result?.receipt || result);
+}));
+
+resolver.define('override', safe(async (req) => {
+  const key = await requireEdit(req);
+  const reason = (req.payload.reason || '').trim();
+  if (reason.length < 5) throw new Error('Please give a short reason for the override.');
+  return panelView(key, await overrideGate(key, reason, req.context.accountId));
+}));
+
+resolver.define('getAdmin', safe(async () => adminState()));
+
+resolver.define('createDemoTickets', safe(async (req) => {
+  await requireAdmin();
+  return createDemoTickets(req.payload.projectKey);
+}));
+
+resolver.define('saveSettings', safe(async (req) => {
+  await requireAdmin();
+  const { autoCorrect, maxAttempts, extraAgentIds } = req.payload;
+  return store.saveSettings({
+    autoCorrect: Boolean(autoCorrect),
+    maxAttempts: Math.min(5, Math.max(1, Number(maxAttempts) || 3)),
+    extraAgentIds: String(extraAgentIds || '').split(/[\s,]+/).filter(Boolean).slice(0, 50),
+  });
+}));
+
+export const handler = resolver.getDefinitions();

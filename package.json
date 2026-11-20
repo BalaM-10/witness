@@ -1,0 +1,25 @@
+{
+  "name": "witness",
+  "version": "1.0.0",
+  "description": "Witness checks whether an AI agent really finished the work it claims on a Jira ticket.",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "forge lint",
+    "deploy": "bash infra/scripts/deploy.sh",
+    "logs": "bash infra/scripts/logs.sh"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.0",
+    "@forge/bridge": "^7.3.0",
+    "@forge/kvs": "^2.1.2",
+    "@forge/react": "^12.5.0",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.4"
+  }
+}
