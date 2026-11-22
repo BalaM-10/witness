@@ -14,6 +14,7 @@ import { findDamage } from '../core/damage.js';
 import { restoreBlock } from '../core/restore.js';
 import { buildReceipt, updateTally, IDENTITY, VERDICT } from '../core/receipt.js';
 import { correctionDoc, buildCorrection } from '../core/correction.js';
+import { assessContract } from '../core/quality.js';
 import { paragraph, mention, text, docFromBlocks } from '../core/adf.js';
 
 export async function getAppAccountId() {
@@ -66,6 +67,7 @@ function pendingReceipt(job) {
     damage: [],
     counts: { verified: 0, notDone: 0, cantVerify: 0, damage: 0, total: job.contract.criteria.length },
     verdict: 'working',
+    quality: assessContract(job.contract),
     override: null,
     checkedAt: new Date().toISOString(),
   };

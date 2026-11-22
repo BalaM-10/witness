@@ -26,6 +26,7 @@ Rovo "check my work" ─► verifyWork ──┘      ├─ failed + auto-corre
 - **contract.js** finds the acceptance criteria and works out a deterministic check for each one.
 - **checks.js** compares the snapshot to the current ticket and returns *verified*, *not done*, or *can't verify*, with evidence.
 - **damage.js** diffs the description block by block and lists overwritten or removed blocks, plus deleted labels and attachments. Changes made by people are never blamed on the agent (authors come from the changelog).
+- **quality.js** rates the criteria themselves: how many can be checked automatically, and which are too vague to measure.
 - **receipt.js** gives the verdict, the gate decision, and the per-agent tally.
 - **correction.js** writes the "here's what's missing" message back to the agent.
 

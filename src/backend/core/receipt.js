@@ -2,6 +2,7 @@
  * Builds the receipt shown on the ticket and decides the overall verdict.
  */
 import { RESULT } from './checks.js';
+import { assessContract, coverageLine } from './quality.js';
 
 export const VERDICT = {
   VERIFIED: 'verified',          // every criterion verified, no open damage
@@ -41,6 +42,8 @@ export function buildReceipt({ job, results, damage, claim, checkedAt }) {
     damage,
     counts,
     verdict: verdictFor(counts),
+    coverage: coverageLine(counts),
+    quality: assessContract(job.contract),
     override: job.override || null,
     checkedAt,
   };

@@ -110,6 +110,8 @@ describe('test agent journey', () => {
     expect(r1.counts.notDone).toBe(1);
     expect(r1.damage.filter((d) => d.byAgent && !d.restored)).toHaveLength(1);
     expect(r1.criteria.some((c) => c.falseClaim)).toBe(true);
+    expect(r1.coverage).toBe('Checked automatically: 3 of 3.');
+    expect(r1.quality.level).toBe('strong');
 
     const blocked = await validateDone({ issue: { key } });
     expect(blocked.result).toBe(false);
@@ -137,6 +139,7 @@ describe('test agent journey', () => {
     await restoreDamage(created[1].key, r1.damage.find((d) => d.byAgent).id, PERSON_ID);
     const r2 = await sendBackToAgent(created[1].key, { runTestAgentFix });
     expect(r1.counts.cantVerify).toBe(1);
+    expect(r1.coverage).toBe('Checked automatically: 3 of 4, 1 needs a person.');
     expect(r2.verdict).toBe('needs_review');
     expect((await validateDone({ issue: { key: created[1].key } })).result).toBe(true);
   });

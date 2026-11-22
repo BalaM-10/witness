@@ -21,7 +21,7 @@ Open **"Add retry to payment service calls"** and find the **Witness** panel.
 | 4 | Press **Send back to agent** | Witness posts the exact list of what's missing. The agent does the rest. The receipt turns **Verified**, 3 of 3. |
 | 5 | Move the ticket to **Done** | Allowed. |
 
-Then open **"Document the on-call escalation path"** and run the test agent there. One criterion reads *"Make sure the wording is clear for new joiners"*. Witness marks it **Can't verify** and leaves the call to a person instead of guessing.
+Then open **"Document the on-call escalation path"** and run the test agent there. One criterion reads *"Make sure the wording is clear for new joiners"*. Witness marks it **Can't verify** and leaves the call to a person instead of guessing. The receipt says *Checked automatically: 3 of 4, 1 needs a person*, and before the agent runs the panel already flags that criterion as vague.
 
 ## With a real agent
 

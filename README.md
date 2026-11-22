@@ -11,6 +11,8 @@ Witness is a Forge app for Jira. It does four things:
 3. **Sends it back.** When work is missing, Witness tells the agent exactly what to fix, on the ticket, and checks again when the agent replies.
 4. **Guards Done.** A workflow rule stops the ticket from moving to Done until the work is verified, or until a person records an override with a reason.
 
+Every receipt says how much of it rests on automatic checks ("Checked automatically: 3 of 4, 1 needs a person"). If a ticket's criteria are too vague for a green receipt to mean much, Witness warns you before any agent starts.
+
 Witness also spots collateral damage, such as text overwritten, sections removed, or labels and attachments deleted by the agent. You can put each item back with one click.
 
 ## Try it in two minutes

@@ -51,6 +51,21 @@ function useWitness() {
 
 const rowStyle = xcss({ borderBottomWidth: 'border.width', borderBottomStyle: 'solid', borderBottomColor: 'color.border' });
 
+/** Warns when the criteria are too vague for a green receipt to mean much. */
+function CriteriaQuality({ quality, compact }) {
+  if (!quality || quality.level === 'none' || quality.level === 'strong') return null;
+  const weak = quality.level === 'weak';
+  if (compact && !weak) return null;
+  return (
+    <SectionMessage appearance={weak ? 'warning' : 'information'} title={weak ? 'These acceptance criteria are vague' : 'Some criteria need a person'}>
+      <Text>{quality.message}</Text>
+      {quality.warnings.slice(0, 5).map((w) => (
+        <Text key={w.id} size="small">• {w.text}: {w.reason}</Text>
+      ))}
+    </SectionMessage>
+  );
+}
+
 function Criterion({ item }) {
   const ui = RESULT_UI[item.result] || RESULT_UI.pending;
   return (
@@ -103,6 +118,8 @@ function Receipt({ receipt, gate, busy, run }) {
         </Inline>
         <Text size="small" color="color.text.subtle">Attempt {receipt.attempt}</Text>
       </Inline>
+      {receipt.coverage && counts.total > 0 && <Text size="small" color="color.text.subtle">{receipt.coverage}</Text>}
+      <CriteriaQuality quality={receipt.quality} compact />
 
       <Stack space="space.050">
         <Inline space="space.100" alignBlock="center">
@@ -168,13 +185,18 @@ function Receipt({ receipt, gate, busy, run }) {
   );
 }
 
-function Empty({ contract, busy, run }) {
+function Empty({ contract, quality, busy, run }) {
   const n = contract?.criteria?.length || 0;
   return (
     <Stack space="space.200">
       <Text>No AI agent has worked on this ticket yet. When one does, Witness checks its work here before it can be marked Done.</Text>
       {n > 0
-        ? <Text>This ticket has <Strong>{n}</Strong> acceptance {n === 1 ? 'criterion' : 'criteria'} Witness can check.</Text>
+        ? (
+          <Stack space="space.100">
+            <Text>This ticket has <Strong>{n}</Strong> acceptance {n === 1 ? 'criterion' : 'criteria'}. {quality?.message}</Text>
+            <CriteriaQuality quality={quality} />
+          </Stack>
+        )
         : <SectionMessage appearance="warning" title="No acceptance criteria"><Text>Add an "Acceptance criteria" heading with a list below it, so Witness knows what "done" means.</Text></SectionMessage>}
       <Inline>
         <Button appearance="primary" isDisabled={!!busy} onClick={() => run('runTestAgent')}>
@@ -193,7 +215,7 @@ function App() {
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
       {view?.receipt
         ? <Receipt receipt={view.receipt} gate={view.gate} busy={busy} run={run} />
-        : view && <Empty contract={view.contract} busy={busy} run={run} />}
+        : view && <Empty contract={view.contract} quality={view.quality} busy={busy} run={run} />}
     </Stack>
   );
 }

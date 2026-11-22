@@ -10,6 +10,7 @@ import { runTestAgent, runTestAgentFix } from '../services/testAgent.js';
 import { createDemoTickets, adminState } from '../services/setup.js';
 import { gateDecision } from '../core/receipt.js';
 import { readContract } from '../core/contract.js';
+import { assessContract } from '../core/quality.js';
 import { loadIssueState } from '../services/issueState.js';
 
 const resolver = new Resolver();
@@ -42,7 +43,8 @@ async function panelView(key, receipt) {
   const current = receipt || (await getReceiptWithTally(key));
   if (current) return { receipt: current, gate: gateDecision(current) };
   const { state } = await loadIssueState(key);
-  return { receipt: null, contract: readContract(state.description), gate: gateDecision(null) };
+  const contract = readContract(state.description);
+  return { receipt: null, contract, quality: assessContract(contract), gate: gateDecision(null) };
 }
 
 resolver.define('getPanel', safe(async (req) => panelView(issueKeyOf(req))));

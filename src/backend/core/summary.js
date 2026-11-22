@@ -4,6 +4,7 @@
  */
 import { RESULT } from './checks.js';
 import { VERDICT } from './receipt.js';
+import { coverageLine, QUALITY } from './quality.js';
 
 const ICON = { [RESULT.VERIFIED]: '✓', [RESULT.NOT_DONE]: '✗', [RESULT.CANT_VERIFY]: '?' };
 
@@ -11,6 +12,8 @@ export function receiptSummary(receipt) {
   if (!receipt) return 'Witness has no record of agent work on this ticket yet.';
   const lines = [];
   lines.push(`Witness receipt for ${receipt.issueKey}: ${headline(receipt)}`);
+  if (receipt.counts?.total) lines.push(coverageLine(receipt.counts));
+  if (receipt.quality?.level === QUALITY.WEAK) lines.push(`Warning: ${receipt.quality.message}`);
   for (const c of receipt.criteria) {
     lines.push(`${ICON[c.result] || '•'} ${c.text}: ${c.evidence}`);
   }
