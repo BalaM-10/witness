@@ -86,11 +86,12 @@ resolver.define('createDemoTickets', safe(async (req) => {
 
 resolver.define('saveSettings', safe(async (req) => {
   await requireAdmin();
-  const { autoCorrect, maxAttempts, extraAgentIds } = req.payload;
+  const { autoCorrect, maxAttempts, extraAgentIds, verifyStatuses } = req.payload;
   return store.saveSettings({
     autoCorrect: Boolean(autoCorrect),
     maxAttempts: Math.min(5, Math.max(1, Number(maxAttempts) || 3)),
     extraAgentIds: String(extraAgentIds || '').split(/[\s,]+/).filter(Boolean).slice(0, 50),
+    verifyStatuses: String(verifyStatuses || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 10),
   });
 }));
 

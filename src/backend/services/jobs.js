@@ -7,7 +7,7 @@
 import { jira } from './jira.js';
 import { store } from './store.js';
 import { loadIssueState, snapshotOf, descriptionAuthorsSince } from './issueState.js';
-import { readContract } from '../core/contract.js';
+import { readContract, needsDevInfo } from '../core/contract.js';
 import { evaluateCriteria } from '../core/checks.js';
 import { parseClaim } from '../core/claim.js';
 import { findDamage } from '../core/damage.js';
@@ -78,7 +78,7 @@ export async function verifyJob(issueKey, { claimText, source } = {}) {
   const job = await store.getJob(issueKey);
   if (!job) return null;
   const previous = await store.getReceipt(issueKey);
-  const { state } = await loadIssueState(issueKey);
+  const { state } = await loadIssueState(issueKey, { dev: needsDevInfo(job.contract) });
   const ctx = { agentIds: job.agentIds, since: job.startedAt };
 
   const results = evaluateCriteria(job.contract.criteria, job.snapshot, state, ctx);

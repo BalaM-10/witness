@@ -19,7 +19,7 @@ function App() {
     invoke('getAdmin').then((r) => {
       if (r?.ok) {
         setState(r.data);
-        setSettings({ ...r.data.settings, extraAgentIds: (r.data.settings.extraAgentIds || []).join(', ') });
+        setSettings({ ...r.data.settings, extraAgentIds: (r.data.settings.extraAgentIds || []).join(', '), verifyStatuses: (r.data.settings.verifyStatuses || []).join(', ') });
       } else setMessage({ appearance: 'error', text: r?.error });
     });
   }, []);
@@ -82,6 +82,8 @@ function App() {
         </Inline>
         <Label labelFor="maxAttempts">Attempts before a person takes over</Label>
         <Textfield id="maxAttempts" type="number" value={String(settings.maxAttempts)} onChange={(e) => setSettings({ ...settings, maxAttempts: e.target.value })} />
+        <Label labelFor="verifyStatuses">Check the work when a ticket enters these statuses (comma separated)</Label>
+        <Textfield id="verifyStatuses" value={settings.verifyStatuses || ''} onChange={(e) => setSettings({ ...settings, verifyStatuses: e.target.value })} />
         <Label labelFor="extraAgentIds">Other agent account ids (optional, comma separated)</Label>
         <Textfield id="extraAgentIds" value={settings.extraAgentIds || ''} onChange={(e) => setSettings({ ...settings, extraAgentIds: e.target.value })} />
         <Text size="small">Use this for an agent whose Jira account isn't marked as an app account.</Text>

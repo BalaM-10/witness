@@ -4,12 +4,30 @@
 import { jira } from './jira.js';
 import { normalizeDoc, docText, headingTexts } from '../core/adf.js';
 
-export async function loadIssueState(issueKey) {
-  const [issue, remoteLinks] = await Promise.all([
+export async function loadIssueState(issueKey, { dev = false } = {}) {
+  const [issue, remoteLinks, devInfo] = await Promise.all([
     jira.getIssue(issueKey),
     jira.getRemoteLinks(issueKey).catch(() => []),
+    dev ? loadDevInfo(issueKey) : null,
   ]);
-  return { issue, state: toState(issue, remoteLinks || []) };
+  return { issue, state: { ...toState(issue, remoteLinks || []), dev: devInfo } };
+}
+
+/** Pull request and build status from Jira's development panel; null when unavailable. */
+async function loadDevInfo(issueKey) {
+  try {
+    const [hasPr, hasOpenPr, hasBuilds, hasFailingBuild] = await Promise.all([
+      jira.issueMatches(issueKey, 'development[pullrequests].all > 0'),
+      jira.issueMatches(issueKey, 'development[pullrequests].open > 0'),
+      jira.issueMatches(issueKey, 'development[builds].all > 0'),
+      jira.issueMatches(issueKey, 'development[builds].failing > 0'),
+    ]);
+    if (!hasPr && !hasBuilds) return null;
+    return { hasPr, hasOpenPr, hasBuilds, hasFailingBuild };
+  } catch (error) {
+    console.warn('[witness] development info unavailable', error.message);
+    return null;
+  }
 }
 
 export function toState(issue, remoteLinks = []) {

@@ -2,7 +2,8 @@
  * Jira event handlers.
  *   assigned  -> an agent picked up a ticket: take the "before" snapshot
  *   commented -> the agent says "done": verify, and send back if needed
- *   updated   -> the agent moved the ticket to Done, or kept working after a send-back
+ *   updated   -> the ticket entered a "Verify" status (moved by anyone), the agent
+ *                moved it to Done, or the agent kept working after a send-back
  */
 import { jira } from '../services/jira.js';
 import { store } from '../services/store.js';
@@ -67,9 +68,18 @@ export async function onUpdated(event) {
   if (!issueKey || !actorId) return;
 
   const job = await store.getJob(issueKey);
-  if (!job || !job.agentIds.includes(actorId)) return;
+  if (!job) return;
 
   const status = changed(event, 'status');
+  const newStatus = typeof status?.toString === 'string' ? status.toString : event.issue?.fields?.status?.name;
+  if (status && (await isVerifyStatus(newStatus))) {
+    const receipt = await verifyJob(issueKey, { source: 'verify-status' });
+    log(`${issueKey}: entered ${newStatus}, verdict ${receipt?.verdict}`);
+    await maybeSendBack(issueKey, receipt, job);
+    return;
+  }
+  if (!job.agentIds.includes(actorId)) return;
+
   const toDone = status && event.issue?.fields?.status?.statusCategory?.key === 'done';
   if (!toDone && job.status !== 'sent_back') return;
 
@@ -79,6 +89,13 @@ export async function onUpdated(event) {
   });
   log(`${issueKey}: re-checked after agent update, verdict ${receipt?.verdict}`);
   if (toDone) await maybeSendBack(issueKey, receipt, job);
+}
+
+/** Statuses that mean "check the work now" (settings, e.g. Verify or In Review). */
+async function isVerifyStatus(name) {
+  if (!name) return false;
+  const { verifyStatuses = [] } = await store.getSettings();
+  return verifyStatuses.some((s) => s.trim().toLowerCase() === String(name).trim().toLowerCase());
 }
 
 async function maybeSendBack(issueKey, receipt, job) {

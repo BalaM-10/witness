@@ -35,6 +35,13 @@ export const jira = {
     return page?.values || [];
   },
 
+  /** True when the ticket matches an extra JQL condition (used for development info). */
+  async issueMatches(key, clause) {
+    const jql = `issue = ${key} AND ${clause}`;
+    const result = await call(asApp(), route`/rest/api/3/search/jql?jql=${jql}&maxResults=1&fields=id`);
+    return (result?.issues || []).length > 0;
+  },
+
   getUser: (accountId) => call(asApp(), route`/rest/api/3/user?accountId=${accountId}`),
 
   getAppAccount: () => call(asApp(), route`/rest/api/3/myself`),

@@ -1,6 +1,7 @@
 /**
  * Sample tickets created by one-click setup, so Witness can be tried on a
- * fresh site with no real data.
+ * fresh site with no real data. They are the kind of work teams already hand
+ * to agents, where the ticket content itself is the deliverable.
  */
 import { heading, paragraph, bulletList, docFromBlocks } from './adf.js';
 
@@ -9,39 +10,39 @@ export const DEMO_LABEL = 'witness-demo';
 export function demoTickets() {
   return [
     {
-      summary: 'Add retry to payment service calls',
+      summary: 'Release 4.2 readiness: payments service',
       description: docFromBlocks([
-        paragraph('Payment calls to the provider fail during short network blips. Customers then see a failed checkout even though a retry a second later would succeed.'),
+        paragraph('Release 4.2 adds retries to payment provider calls. The change advisory board meets Thursday and needs the release record complete before it can approve the change.'),
         heading(3, 'Acceptance criteria'),
         bulletList([
-          'Add the label "payments"',
+          'Add a "Release notes" section to the description',
           'Add a "Rollback plan" section to the description',
           'Set priority to High',
         ]),
       ]),
     },
     {
-      summary: 'Document the on-call escalation path',
+      summary: 'Postmortem follow-up: checkout timeouts on Nov 28',
       description: docFromBlocks([
-        paragraph('New engineers on the on-call rota do not know who to call when the first responder cannot fix an incident within 30 minutes.'),
+        paragraph('Checkout requests timed out for 42 minutes on Nov 28 after the orders database ran out of connections. The postmortem agreed the follow-up below; this ticket closes it out.'),
         heading(3, 'Acceptance criteria'),
         bulletList([
-          'Add an "Escalation steps" section to the description',
-          'Mention "PagerDuty rotation" in the description',
-          'Add the label "oncall"',
-          'Make sure the wording is clear for new joiners',
+          'Add a "Root cause" section to the description',
+          'Mention "connection pool" in the root cause',
+          'Add the label "postmortem"',
+          'Make sure the summary is clear for the support team',
         ]),
       ]),
     },
     {
-      summary: 'Retire the old checkout feature flag',
+      summary: 'Change request: rotate database credentials for the orders service',
       description: docFromBlocks([
-        paragraph('The "new-checkout" flag has been on for every customer for three months. Removing it simplifies the checkout code.'),
+        paragraph('The orders service still uses database credentials created in 2024. Security policy requires rotation every 12 months, and the audit is in January.'),
         heading(3, 'Definition of done'),
         bulletList([
-          'Add the label "cleanup"',
-          'Add a "Removal steps" section to the description',
-          'Link the pull request that removes the flag',
+          'Add an "Impact" section to the description',
+          'Add a "Rollback plan" section to the description',
+          'Link the runbook page for credential rotation',
         ]),
       ]),
     },

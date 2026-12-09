@@ -64,7 +64,7 @@ describe('full journey with the faulty test agent', () => {
     expect(receipt.verdict).toBe(VERDICT.FAILED);
     expect(receipt.criteria.find((c) => c.result === RESULT.NOT_DONE).falseClaim).toBe(true);
     expect(damage[0].kind).toBe('overwritten');
-    expect(damage[0].beforeText).toMatch(/Payment calls/);
+    expect(damage[0].beforeText).toMatch(/Release 4.2 adds retries/);
     expect(gateDecision(receipt).allow).toBe(false);
     expect(buildCorrection(receipt).lines.join(' ')).toMatch(/Set priority to High/);
   });
@@ -90,7 +90,7 @@ describe('full journey with the faulty test agent', () => {
     expect(receipt.counts).toMatchObject({ verified: 3, notDone: 0, damage: 0 });
     expect(receipt.verdict).toBe(VERDICT.VERIFIED);
     expect(gateDecision(receipt).allow).toBe(true);
-    expect(after.descriptionText).toMatch(/Payment calls to the provider/);
+    expect(after.descriptionText).toMatch(/Release 4.2 adds retries/);
   });
 
   it('is honest about criteria it cannot check', () => {

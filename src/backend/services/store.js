@@ -8,7 +8,7 @@
  */
 import { kvs } from '@forge/kvs';
 
-const DEFAULT_SETTINGS = { autoCorrect: true, maxAttempts: 3, extraAgentIds: [] };
+const DEFAULT_SETTINGS = { autoCorrect: true, maxAttempts: 3, extraAgentIds: [], verifyStatuses: ['Verify', 'In Review'] };
 
 export const store = {
   getJob: (issueKey) => kvs.get(`job:${issueKey}`),

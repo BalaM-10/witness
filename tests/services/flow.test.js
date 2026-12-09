@@ -81,7 +81,7 @@ const { runTestAgent } = await import('../../src/backend/services/testAgent.js')
 const { restoreDamage, sendBackToAgent } = await import('../../src/backend/services/jobs.js');
 const { runTestAgentFix } = await import('../../src/backend/services/testAgent.js');
 const { validateDone } = await import('../../src/backend/handlers/validator.js');
-const { onAssigned, onCommented } = await import('../../src/backend/handlers/triggers.js');
+const { onAssigned, onCommented, onUpdated } = await import('../../src/backend/handlers/triggers.js');
 const { verifyWork, getReceipt } = await import('../../src/backend/handlers/rovoActions.js');
 
 beforeEach(() => {
@@ -154,8 +154,8 @@ describe('real agent via Jira events', () => {
     expect(db.kv.get(`job:${key}`).agent.name).toBe('Coding Agent');
 
     db.actor = AGENT_ID;
-    const { addLabels, addComment } = (await import('../../src/backend/services/jira.js')).jira;
-    await addLabels(key, ['payments']);
+    const { updateFields, addComment } = (await import('../../src/backend/services/jira.js')).jira;
+    await updateFields(key, { priority: { name: 'High' } });
     await addComment(key, { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Done ✅ all criteria complete' }] }] });
 
     db.actor = APP_ID;
@@ -170,6 +170,32 @@ describe('real agent via Jira events', () => {
     const correction = JSON.stringify(db.comments.at(-1).body);
     expect(correction).toContain(AGENT_ID);
     expect(correction).toContain('Not done');
+  });
+
+  it('checks the work when anyone moves the ticket into a Verify status', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const key = first.key;
+    await onAssigned({ issue: { key }, changelog: { items: [{ field: 'assignee', to: AGENT_ID }] } });
+    db.actor = PERSON_ID;
+    await onUpdated({
+      issue: { key, fields: { status: { name: 'Verify', statusCategory: { key: 'indeterminate' } } } },
+      atlassianId: PERSON_ID,
+      changelog: { items: [{ field: 'status', toString: 'Verify' }] },
+    });
+    const receipt = db.kv.get(`receipt:${key}`);
+    expect(receipt.source).toBe('verify-status');
+    expect(receipt.verdict).toBe('failed');
+  });
+
+  it('ignores status changes that are not a Verify status', async () => {
+    const [first] = await createDemoTickets('KAN');
+    await onAssigned({ issue: { key: first.key }, changelog: { items: [{ field: 'assignee', to: AGENT_ID }] } });
+    await onUpdated({
+      issue: { key: first.key, fields: { status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } } },
+      atlassianId: PERSON_ID,
+      changelog: { items: [{ field: 'status', toString: 'In Progress' }] },
+    });
+    expect(db.kv.get(`receipt:${first.key}`).verdict).toBe('working');
   });
 
   it('ignores people being assigned', async () => {

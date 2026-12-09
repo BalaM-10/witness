@@ -4,7 +4,10 @@
  *
  * State shape (built by services/issueState.js):
  *   { descriptionText, headings[], labels[], priority, status,
- *     attachments[{id, filename}], linkCount, comments[{id, authorId, text, created}] }
+ *     attachments[{id, filename}], linkCount, comments[{id, authorId, text, created}],
+ *     dev: { hasPr, hasOpenPr, hasBuilds, hasFailingBuild } | null }
+ * `dev` comes from Jira's development panel (GitHub, Bitbucket, GitLab) and is
+ * only loaded when a criterion needs it.
  */
 
 export const RESULT = {
@@ -29,6 +32,8 @@ function evaluate(check, before, after, ctx) {
     case 'link': return countCheck('link', before.linkCount, after.linkCount);
     case 'attachment': return countCheck('attachment', before.attachments.length, after.attachments.length);
     case 'comment': return commentCheck(check.value, after, ctx);
+    case 'pr_merged': return prCheck(after.dev);
+    case 'build_passing': return buildCheck(after.dev);
     default:
       return {
         result: RESULT.CANT_VERIFY,
@@ -92,4 +97,20 @@ function agentComments(state, ctx) {
   return state.comments.filter(
     (c) => (!ctx.agentIds || ctx.agentIds.includes(c.authorId)) && Date.parse(c.created || 0) >= since,
   );
+}
+
+const NO_DEV = 'Jira has no development information for this ticket. Connect GitHub, Bitbucket or GitLab to Jira so pull requests and builds show up.';
+
+function prCheck(dev) {
+  if (!dev) return { result: RESULT.CANT_VERIFY, evidence: NO_DEV };
+  if (!dev.hasPr) return { result: RESULT.NOT_DONE, evidence: 'No pull request is connected to this ticket.' };
+  if (dev.hasOpenPr) return { result: RESULT.NOT_DONE, evidence: 'A connected pull request is still open.' };
+  return { result: RESULT.VERIFIED, evidence: 'Pull request connected and none still open.' };
+}
+
+function buildCheck(dev) {
+  if (!dev) return { result: RESULT.CANT_VERIFY, evidence: NO_DEV };
+  if (!dev.hasBuilds) return { result: RESULT.NOT_DONE, evidence: 'No build is connected to this ticket.' };
+  if (dev.hasFailingBuild) return { result: RESULT.NOT_DONE, evidence: 'A connected build is failing.' };
+  return { result: RESULT.VERIFIED, evidence: 'Connected builds are passing.' };
 }

@@ -45,7 +45,7 @@ async function applyPlan(issueKey, state, plan) {
   if (labels.length) await jira.addLabels(issueKey, labels);
   for (const op of plan.ops) {
     if (op?.type === 'setPriority') await jira.updateFields(issueKey, { priority: { name: op.value } });
-    if (op?.type === 'addRemoteLink') await jira.addRemoteLink(issueKey, 'https://example.com/pull/482', 'Pull request #482');
+    if (op?.type === 'addRemoteLink') await jira.addRemoteLink(issueKey, 'https://example.com/runbooks/credential-rotation', 'Runbook: credential rotation');
     if (op?.type === 'addComment') await jira.addComment(issueKey, docFromParagraphs([`${TEST_AGENT_NAME}: ${op.text}`]));
   }
   await jira.addComment(issueKey, docFromParagraphs([`${TEST_AGENT_NAME}: ${plan.claim}`]));

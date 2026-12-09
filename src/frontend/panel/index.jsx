@@ -49,6 +49,7 @@ function useWitness() {
   return { view, busy, error, run };
 }
 
+const claimStyle = xcss({ backgroundColor: 'color.background.neutral', padding: 'space.150', borderRadius: 'border.radius' });
 const rowStyle = xcss({ borderBottomWidth: 'border.width', borderBottomStyle: 'solid', borderBottomColor: 'color.border' });
 
 /** Warns when the criteria are too vague for a green receipt to mean much. */
@@ -102,55 +103,50 @@ function DamageItem({ item, onRestore, busy }) {
 
 function Receipt({ receipt, gate, busy, run }) {
   const [overriding, setOverriding] = useState(false);
+  const [more, setMore] = useState(false);
   const [reason, setReason] = useState('');
   const verdict = VERDICT_UI[receipt.verdict] || VERDICT_UI.working;
   const agentDamage = receipt.damage.filter((d) => d.byAgent);
   const { counts, tally } = receipt;
   const isTest = receipt.agent?.kind === 'test';
   const canSendBack = receipt.verdict === 'failed' && !receipt.override;
+  const falseClaims = receipt.criteria.filter((c) => c.falseClaim).length;
 
   return (
     <Stack space="space.200">
-      <Inline space="space.100" alignBlock="center" spread="space-between">
-        <Inline space="space.100" alignBlock="center">
-          <Lozenge appearance={verdict.appearance} isBold>{verdict.label}</Lozenge>
-          {receipt.verdict !== 'working' && <Text>{counts.verified} of {counts.total} criteria verified</Text>}
-        </Inline>
-        <Text size="small" color="color.text.subtle">Attempt {receipt.attempt}</Text>
+      {/* 1. The verdict, in one line */}
+      <Inline space="space.100" alignBlock="center">
+        <Lozenge appearance={verdict.appearance} isBold>{verdict.label}</Lozenge>
+        {receipt.verdict !== 'working' && counts.total > 0 && <Text><Strong>{counts.verified} of {counts.total}</Strong> criteria verified</Text>}
       </Inline>
-      {receipt.coverage && counts.total > 0 && <Text size="small" color="color.text.subtle">{receipt.coverage}</Text>}
-      <CriteriaQuality quality={receipt.quality} compact />
 
-      <Stack space="space.050">
-        <Inline space="space.100" alignBlock="center">
-          <Strong>Work by</Strong>
-          {isTest || !receipt.agent?.id || receipt.agent.id === 'rovo'
-            ? <Text>{receipt.agent?.name || 'Unknown agent'}</Text>
-            : <User accountId={receipt.agent.id} />}
-          {tally && tally.jobs > 0 && <Text size="small" color="color.text.subtle">· track record: {tally.verified} of {tally.jobs} jobs verified</Text>}
-        </Inline>
-        <Text size="small" color="color.text.subtle">{IDENTITY_TEXT[receipt.identity] || ''}</Text>
-      </Stack>
-
+      {/* 2. Claim vs reality */}
       {receipt.claim?.text && (
-        <SectionMessage appearance="information" title="What the agent said">
-          <Text>{receipt.claim.text.slice(0, 400)}</Text>
-        </SectionMessage>
+        <Box xcss={claimStyle}>
+          <Stack space="space.050">
+            <Text size="small" color="color.text.subtle">The agent said</Text>
+            <Text>"{receipt.claim.text.slice(0, 300)}"</Text>
+            {falseClaims > 0 && <Text color="color.text.danger">{falseClaims} of those claims {falseClaims === 1 ? 'is' : 'are'} not true.</Text>}
+          </Stack>
+        </Box>
       )}
 
       {receipt.criteria.length > 0 && (
         <Stack space="space.0">
-          <Heading size="xsmall">What Witness found</Heading>
+          <Heading size="xsmall">What is actually on the ticket</Heading>
           {receipt.criteria.map((c) => <Criterion key={c.id} item={c} />)}
         </Stack>
       )}
 
+      {/* 3. Damage, each with a one-click Restore */}
       {agentDamage.length > 0 && (
         <Stack space="space.100">
           <Heading size="xsmall">Changes the agent shouldn't have made</Heading>
           {agentDamage.map((d) => <DamageItem key={d.id} item={d} busy={busy} onRestore={(id) => run('restore', { damageId: id })} />)}
         </Stack>
       )}
+
+      <CriteriaQuality quality={receipt.quality} compact />
 
       {!gate.allow && <SectionMessage appearance="error" title="Done is blocked"><Text>{gate.message}</Text></SectionMessage>}
       {receipt.override && (
@@ -159,6 +155,7 @@ function Receipt({ receipt, gate, busy, run }) {
         </SectionMessage>
       )}
 
+      {/* 4. Actions */}
       <ButtonGroup>
         {canSendBack && (
           <Button appearance="primary" isDisabled={!!busy} onClick={() => run('sendBack')}>
@@ -166,13 +163,19 @@ function Receipt({ receipt, gate, busy, run }) {
           </Button>
         )}
         <Button isDisabled={!!busy} onClick={() => run('recheck')}>{busy === 'recheck' ? 'Checking…' : 'Re-check'}</Button>
-        {canSendBack && <Button appearance="subtle" isDisabled={!!busy} onClick={() => setOverriding(!overriding)}>Override</Button>}
-        <Button appearance="subtle" isDisabled={!!busy} onClick={() => run('runTestAgent')}>{busy === 'runTestAgent' ? 'Test agent working…' : 'Run test agent again'}</Button>
+        <Button appearance="subtle" onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</Button>
       </ButtonGroup>
+
+      {more && (
+        <ButtonGroup>
+          {canSendBack && <Button appearance="subtle" isDisabled={!!busy} onClick={() => setOverriding(!overriding)}>Accept without verification…</Button>}
+          <Button appearance="subtle" isDisabled={!!busy} onClick={() => run('runTestAgent')}>{busy === 'runTestAgent' ? 'Test agent working…' : 'Run test agent again'}</Button>
+        </ButtonGroup>
+      )}
 
       {overriding && (
         <Stack space="space.100">
-          <TextArea placeholder="Why is this work acceptable without full verification?" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <TextArea placeholder="Why is this work acceptable without full verification? This is recorded on the ticket." value={reason} onChange={(e) => setReason(e.target.value)} />
           <Inline space="space.100">
             <Button appearance="danger" isDisabled={!!busy || reason.trim().length < 5} onClick={() => { run('override', { reason }); setOverriding(false); }}>Record override</Button>
             <Button appearance="subtle" onClick={() => setOverriding(false)}>Cancel</Button>
@@ -180,7 +183,20 @@ function Receipt({ receipt, gate, busy, run }) {
         </Stack>
       )}
 
-      <Text size="small" color="color.text.subtlest">Checked {new Date(receipt.checkedAt).toLocaleString()}</Text>
+      {/* 5. Details */}
+      <Stack space="space.050">
+        <Inline space="space.075" alignBlock="center">
+          <Text size="small" color="color.text.subtle">Work by</Text>
+          {isTest || !receipt.agent?.id || receipt.agent.id === 'rovo'
+            ? <Text size="small">{receipt.agent?.name || 'Unknown agent'}</Text>
+            : <User accountId={receipt.agent.id} />}
+          {tally && tally.jobs > 0 && <Text size="small" color="color.text.subtle">· {tally.verified} of {tally.jobs} jobs verified</Text>}
+        </Inline>
+        <Text size="small" color="color.text.subtlest">{IDENTITY_TEXT[receipt.identity] || ''}</Text>
+        <Text size="small" color="color.text.subtlest">
+          {[counts.total > 0 ? receipt.coverage : null, `Attempt ${receipt.attempt}`, `Checked ${new Date(receipt.checkedAt).toLocaleString()}`].filter(Boolean).join(' · ')}
+        </Text>
+      </Stack>
     </Stack>
   );
 }

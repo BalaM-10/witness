@@ -1,5 +1,7 @@
 # Witness: judge guide
 
+**Requires:** an Atlassian Cloud site with Jira and Rovo enabled. Nothing else: no outside accounts, keys or services.
+
 Time needed: about 3 minutes. No real AI agent is needed. The built-in test agent behaves like a careless one.
 
 ## Setup (1 minute)
@@ -11,7 +13,7 @@ Time needed: about 3 minutes. No real AI agent is needed. The built-in test agen
 
 ## Walkthrough (2 minutes)
 
-Open **"Add retry to payment service calls"** and find the **Witness** panel.
+Open **"Release 4.2 readiness: payments service"** and find the **Witness** panel.
 
 | Step | What you do | What you should see |
 |---|---|---|
@@ -21,10 +23,12 @@ Open **"Add retry to payment service calls"** and find the **Witness** panel.
 | 4 | Press **Send back to agent** | Witness posts the exact list of what's missing. The agent does the rest. The receipt turns **Verified**, 3 of 3. |
 | 5 | Move the ticket to **Done** | Allowed. |
 
-Then open **"Document the on-call escalation path"** and run the test agent there. One criterion reads *"Make sure the wording is clear for new joiners"*. Witness marks it **Can't verify** and leaves the call to a person instead of guessing. The receipt says *Checked automatically: 3 of 4, 1 needs a person*, and before the agent runs the panel already flags that criterion as vague.
+Then open **"Postmortem follow-up: checkout timeouts on Nov 28"** and run the test agent there. One criterion reads *"Make sure the summary is clear for the support team"*. Witness marks it **Can't verify** and leaves the call to a person instead of guessing. The receipt says *Checked automatically: 3 of 4, 1 needs a person*, and before the agent runs the panel already flags that criterion as vague.
 
 ## With a real agent
 
 Assign a ticket to any AI agent that has its own Jira account (Rovo agents, or a coding agent connected to Jira). Witness takes a snapshot on assignment, checks when the agent comments that it's done or moves the ticket to Done, and sends unfinished work back automatically (you can turn this off in setup).
+
+Optional: add a status called **Verify** (or use **In Review**) before Done. When a ticket enters it, Witness checks the work automatically, whoever moved it.
 
 In Rovo chat, ask the **Witness** agent *"check the work on this ticket"*.

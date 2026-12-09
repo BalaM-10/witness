@@ -67,6 +67,8 @@ export function inferCheck(raw) {
   m = value.match(/\b(?:mention|include|state|document|note|list|explain)s?\b[^"'`“]*["'`“]([^"'`”]{2,120})["'`”]/i);
   if (m) return { type: 'mentions', value: m[1].trim() };
 
+  if (/\b(pull request|pr)s?\b.*\bmerged\b|\bmerged?\b.*\b(pull request|pr)\b/i.test(value)) return { type: 'pr_merged' };
+  if (/\b(build|ci|pipeline)s?\b.*\b(pass(es|ing|ed)?|green|succeed(s|ed)?)\b/i.test(value)) return { type: 'build_passing' };
   if (/\b(link|linked)\b.*\b(pull request|pr|issue|ticket|page|doc)\b/i.test(value)) return { type: 'link' };
   if (/\battach(ment|ed)?\b/i.test(value)) return { type: 'attachment' };
   if (/\bcomment\b/i.test(value) && /\b(add|post|leave|reply)\b/i.test(value)) return { type: 'comment' };
@@ -86,6 +88,13 @@ function parseTag(body) {
     case 'link': return { type: 'link' };
     case 'attachment': return { type: 'attachment' };
     case 'comment': return { type: 'comment', value: arg || null };
+    case 'pr': return { type: 'pr_merged' };
+    case 'build': return { type: 'build_passing' };
     default: return { type: 'unknown' };
   }
+}
+
+/** True when any criterion needs Jira's development information (pull requests, builds). */
+export function needsDevInfo(contract) {
+  return (contract?.criteria || []).some((c) => ['pr_merged', 'build_passing'].includes(c.check.type));
 }

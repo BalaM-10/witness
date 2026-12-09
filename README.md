@@ -2,14 +2,17 @@
 
 **AI agents say "done". Witness checks.**
 
-Teams now assign Jira tickets to AI agents. The agent comments "Done ✅" and moves on. Someone still has to open the ticket and find out whether that's true. Often it isn't: one acceptance criterion was skipped, or the agent overwrote part of the description while it worked.
+Teams now assign Jira tickets to AI agents. The agent comments "Done ✅" and moves on. Jira logs every change the agent made, but nobody compares what the agent *said* it did with what actually changed. Someone still has to open the ticket and find out. Often the claim isn't true: one acceptance criterion was skipped, or the agent overwrote part of the description while it worked.
 
 Witness is a Forge app for Jira. It does four things:
+
+> Requires an Atlassian Cloud site with Jira and Rovo enabled.
 
 1. **Watches.** When an agent is assigned a ticket, Witness saves a snapshot of the ticket before any work starts.
 2. **Checks.** When the agent says it's done, Witness checks every acceptance criterion against the ticket itself. The checks are plain rules, not another AI's opinion. Each criterion comes out as *verified*, *not done*, or *can't verify* (that last one goes to a person; Witness never guesses).
 3. **Sends it back.** When work is missing, Witness tells the agent exactly what to fix, on the ticket, and checks again when the agent replies.
-4. **Guards Done.** A workflow rule stops the ticket from moving to Done until the work is verified, or until a person records an override with a reason.
+4. **Checks at the right moment.** When a ticket enters a review status such as *Verify* or *In Review*, Witness checks it automatically, whoever moved it.
+5. **Guards Done.** A workflow rule stops the ticket from moving to Done until the work is verified, or until a person records an override with a reason.
 
 Every receipt says how much of it rests on automatic checks ("Checked automatically: 3 of 4, 1 needs a person"). If a ticket's criteria are too vague for a green receipt to mean much, Witness warns you before any agent starts.
 
@@ -20,7 +23,7 @@ Witness also spots collateral damage, such as text overwritten, sections removed
 1. Install the app (see below), then open **Jira settings → Apps → Witness setup**.
 2. Pick a project and press **Create sample tickets**.
 3. Open one of the tickets. In the Witness panel press **Try it: run the test agent**.
-4. The test agent, *Shortcut Sam*, cuts corners on purpose. Witness catches it: one criterion not done, one paragraph overwritten, Done blocked.
+4. The test agent, *Shortcut Sam*, cuts corners on purpose. Witness catches it: the agent claimed everything was done, but one criterion is not done and one paragraph was overwritten. Done is blocked.
 5. Press **Restore**, then **Send back to agent**. Sam fixes the rest and the receipt turns green.
 
 ## Project layout
@@ -78,6 +81,8 @@ Add a heading called **Acceptance criteria** (or **Definition of done** / **Done
 | Link the pull request | a new issue link or web link |
 | Attach the test report | a new attachment |
 | Move to In Review | the status |
+| The pull request is merged | a connected pull request, none still open (GitHub, Bitbucket or GitLab connected to Jira) |
+| CI build is passing | connected builds, none failing |
 | Make sure the wording is clear | **can't verify**: a person decides |
 
 To be exact, add a tag such as `[check: label payments]` or `[check: section "Rollback plan"]`.
