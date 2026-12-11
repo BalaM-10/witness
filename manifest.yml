@@ -39,7 +39,8 @@ modules:
   jira:workflowValidator:
     - key: witness-done-gate
       name: Witness verified work gate
-      description: Blocks the transition while an AI agent's work on the ticket is not verified by Witness.
+      description: Blocks the transition while an AI agent's work on the ticket is not
+        verified by Witness.
       function: validate-done
       projectTypes:
         - company-managed
@@ -51,15 +52,16 @@ modules:
       function: action-verify-work
       actionVerb: GET
       description: >
-        Checks the work done on a Jira ticket against its acceptance criteria and
-        returns a receipt of what is verified, not done, or damaged. Call this
-        before reporting that a ticket is done.
+        Checks the work done on a Jira ticket against its acceptance criteria
+        and returns a receipt of what is verified, not done, or damaged. Call
+        this before reporting that a ticket is done.
       inputs:
         issueKey:
           title: Ticket key
           type: string
           required: false
-          description: The Jira ticket key, for example KAN-12. Leave empty to use the ticket in context.
+          description: The Jira ticket key, for example KAN-12. Leave empty to use the
+            ticket in context.
         summary:
           title: Summary of the work
           type: string
@@ -80,23 +82,27 @@ modules:
           title: Ticket key
           type: string
           required: false
-          description: The Jira ticket key, for example KAN-12. Leave empty to use the ticket in context.
+          description: The Jira ticket key, for example KAN-12. Leave empty to use the
+            ticket in context.
     - key: test-agent-submit-work
       name: Submit test work
       function: action-test-agent
       actionVerb: UPDATE
-      description: The built-in test agent works on the ticket and reports done, so Witness can check it.
+      description: The built-in test agent works on the ticket and reports done, so
+        Witness can check it.
       inputs:
         issueKey:
           title: Ticket key
           type: string
           required: false
-          description: The Jira ticket key, for example KAN-12. Leave empty to use the ticket in context.
+          description: The Jira ticket key, for example KAN-12. Leave empty to use the
+            ticket in context.
 
   rovo:agent:
     - key: witness-agent
       name: Witness
-      description: Checks whether work on a Jira ticket really meets its acceptance criteria.
+      description: Checks whether work on a Jira ticket really meets its acceptance
+        criteria.
       prompt: resource:prompts;witness-agent.md
       conversationStarters:
         - Check the work on this ticket
@@ -107,7 +113,8 @@ modules:
         - get-receipt
     - key: shortcut-sam
       name: Shortcut Sam (test agent)
-      description: A deliberately sloppy test agent. Ask it to do the ticket and watch Witness catch it.
+      description: A deliberately sloppy test agent. Ask it to do the ticket and watch
+        Witness catch it.
       prompt: resource:prompts;shortcut-sam.md
       conversationStarters:
         - Do this ticket
@@ -150,7 +157,7 @@ resources:
     path: infra/prompts
 
 app:
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/a4624ca3-0f76-46d4-aca1-baffe76564b1
   runtime:
     name: nodejs22.x
 
