@@ -30,7 +30,7 @@ export function demoTickets() {
           'Add a "Root cause" section to the description',
           'Mention "connection pool" in the root cause',
           'Add the label "postmortem"',
-          'Make sure the summary is clear for the support team',
+          'Make sure the root cause is clear for the support team',
         ]),
       ]),
     },

@@ -29,6 +29,7 @@ const IDENTITY_TEXT = {
   own_account: 'Agent worked under its own account. Every change below is credited to it.',
   as_person: 'Agent worked as a person. Witness checked when asked, so changes made before then were not observed.',
   test_agent: 'Built-in test agent. It cuts corners on purpose so you can see Witness catch it.',
+  agent_session: 'Agent worked in a Jira agent session. Jira credits its edits to the person who started it, so Witness treats changes made during the session as the agent\'s.',
 };
 
 function useWitness() {
@@ -107,7 +108,7 @@ function Receipt({ receipt, gate, busy, run }) {
   const [reason, setReason] = useState('');
   const verdict = VERDICT_UI[receipt.verdict] || VERDICT_UI.working;
   const agentDamage = receipt.damage.filter((d) => d.byAgent);
-  const { counts, tally } = receipt;
+  const { counts } = receipt;
   const isTest = receipt.agent?.kind === 'test';
   const canSendBack = receipt.verdict === 'failed' && !receipt.override;
   const falseClaims = receipt.criteria.filter((c) => c.falseClaim).length;
@@ -190,7 +191,7 @@ function Receipt({ receipt, gate, busy, run }) {
           {isTest || !receipt.agent?.id || receipt.agent.id === 'rovo'
             ? <Text size="small">{receipt.agent?.name || 'Unknown agent'}</Text>
             : <User accountId={receipt.agent.id} />}
-          {tally && tally.jobs > 0 && <Text size="small" color="color.text.subtle">· {tally.verified} of {tally.jobs} jobs verified</Text>}
+          {receipt.tallyText && <Text size="small" color="color.text.subtle">· {receipt.tallyText}</Text>}
         </Inline>
         <Text size="small" color="color.text.subtlest">{IDENTITY_TEXT[receipt.identity] || ''}</Text>
         <Text size="small" color="color.text.subtlest">
@@ -205,7 +206,7 @@ function Empty({ contract, quality, busy, run }) {
   const n = contract?.criteria?.length || 0;
   return (
     <Stack space="space.200">
-      <Text>No AI agent has worked on this ticket yet. When one does, Witness checks its work here before it can be marked Done.</Text>
+      <Text>Witness hasn't seen an AI agent work on this ticket yet. When one does, Witness checks the work here before it can be marked Done.</Text>
       {n > 0
         ? (
           <Stack space="space.100">
@@ -214,11 +215,16 @@ function Empty({ contract, quality, busy, run }) {
           </Stack>
         )
         : <SectionMessage appearance="warning" title="No acceptance criteria"><Text>Add an "Acceptance criteria" heading with a list below it, so Witness knows what "done" means.</Text></SectionMessage>}
-      <Inline>
+      <ButtonGroup>
         <Button appearance="primary" isDisabled={!!busy} onClick={() => run('runTestAgent')}>
           {busy === 'runTestAgent' ? 'Test agent working…' : 'Try it: run the test agent'}
         </Button>
-      </Inline>
+        {n > 0 && (
+          <Button isDisabled={!!busy} onClick={() => run('checkNow')}>
+            {busy === 'checkNow' ? 'Checking…' : 'Check this ticket now'}
+          </Button>
+        )}
+      </ButtonGroup>
     </Stack>
   );
 }

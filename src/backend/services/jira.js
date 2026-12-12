@@ -61,6 +61,12 @@ export const jira = {
     body: JSON.stringify({ body: adfBody }),
   }),
 
+  /** Posted as the person using the app, so an @mention of an agent wakes it up. */
+  addCommentAsUser: (key, adfBody) => call(asUser(), route`/rest/api/3/issue/${key}/comment`, {
+    method: 'POST',
+    body: JSON.stringify({ body: adfBody }),
+  }),
+
   addRemoteLink: (key, url, title) => call(asApp(), route`/rest/api/3/issue/${key}/remotelink`, {
     method: 'POST',
     body: JSON.stringify({ object: { url, title } }),

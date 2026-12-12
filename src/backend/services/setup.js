@@ -4,6 +4,7 @@
  */
 import { jira } from './jira.js';
 import { store } from './store.js';
+import { refreshBaseline } from './jobs.js';
 import { demoTickets, DEMO_LABEL } from '../core/demoTickets.js';
 
 export async function createDemoTickets(projectKey) {
@@ -24,6 +25,7 @@ export async function createDemoTickets(projectKey) {
       labels: [DEMO_LABEL],
     });
     created.push({ key: result.key, summary: ticket.summary });
+    await refreshBaseline(result.key).catch(() => {});
   }
   await store.saveMeta('demoTickets', { projectKey, created, at: new Date().toISOString() });
   return created;

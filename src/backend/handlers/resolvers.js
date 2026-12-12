@@ -5,10 +5,10 @@
 import Resolver from '@forge/resolver';
 import { jira } from '../services/jira.js';
 import { store } from '../services/store.js';
-import { getReceiptWithTally, verifyJob, restoreDamage, sendBackToAgent, overrideGate } from '../services/jobs.js';
+import { getReceiptWithTally, verifyJob, restoreDamage, sendBackToAgent, overrideGate, startJob, refreshBaseline, isOpen } from '../services/jobs.js';
 import { runTestAgent, runTestAgentFix } from '../services/testAgent.js';
 import { createDemoTickets, adminState } from '../services/setup.js';
-import { gateDecision } from '../core/receipt.js';
+import { gateDecision, IDENTITY } from '../core/receipt.js';
 import { readContract } from '../core/contract.js';
 import { assessContract } from '../core/quality.js';
 import { loadIssueState } from '../services/issueState.js';
@@ -47,10 +47,25 @@ async function panelView(key, receipt) {
   return { receipt: null, contract, quality: assessContract(contract), gate: gateDecision(null) };
 }
 
-resolver.define('getPanel', safe(async (req) => panelView(issueKeyOf(req))));
+resolver.define('getPanel', safe(async (req) => {
+  const key = issueKeyOf(req);
+  const job = await store.getJob(key);
+  if (!isOpen(job) && !(await store.getBaseline(key))) await refreshBaseline(key).catch(() => {});
+  return panelView(key);
+}));
 
 resolver.define('recheck', safe(async (req) => {
   const key = await requireEdit(req);
+  return panelView(key, await verifyJob(key, { source: 'manual' }));
+}));
+
+resolver.define('checkNow', safe(async (req) => {
+  const key = await requireEdit(req);
+  await startJob(
+    key,
+    { id: req.context.accountId, name: 'Work on this ticket', kind: 'person-invoked' },
+    { identity: IDENTITY.AS_PERSON, note: 'Checked on request. Witness was not watching earlier, so changes made before now were not observed.' },
+  );
   return panelView(key, await verifyJob(key, { source: 'manual' }));
 }));
 
@@ -66,7 +81,7 @@ resolver.define('restore', safe(async (req) => {
 
 resolver.define('sendBack', safe(async (req) => {
   const key = await requireEdit(req);
-  const result = await sendBackToAgent(key, { runTestAgentFix });
+  const result = await sendBackToAgent(key, { runTestAgentFix, asPerson: true });
   return panelView(key, result?.receipt || result);
 }));
 

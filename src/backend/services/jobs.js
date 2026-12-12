@@ -9,10 +9,10 @@ import { store } from './store.js';
 import { loadIssueState, snapshotOf, descriptionAuthorsSince } from './issueState.js';
 import { readContract, needsDevInfo } from '../core/contract.js';
 import { evaluateCriteria } from '../core/checks.js';
-import { parseClaim } from '../core/claim.js';
+import { parseClaim, isCompletionClaim } from '../core/claim.js';
 import { findDamage } from '../core/damage.js';
 import { restoreBlock } from '../core/restore.js';
-import { buildReceipt, updateTally, IDENTITY, VERDICT } from '../core/receipt.js';
+import { buildReceipt, updateTally, tallyLine, IDENTITY, VERDICT } from '../core/receipt.js';
 import { correctionDoc, buildCorrection } from '../core/correction.js';
 import { assessContract } from '../core/quality.js';
 import { paragraph, mention, text, docFromBlocks } from '../core/adf.js';
@@ -29,19 +29,20 @@ export async function getAppAccountId() {
  * Starts watching an agent's work on a ticket.
  * @param agent { id, name, kind: 'agent' | 'test' | 'person-invoked' }
  */
-export async function startJob(issueKey, agent, { identity, note } = {}) {
+export async function startJob(issueKey, agent, { identity, note, baseline, startedAt } = {}) {
   const { state } = await loadIssueState(issueKey);
   const previous = await store.getJob(issueKey);
+  const snapshot = baseline || snapshotOf(state);
   const job = {
     issueKey,
     jobId: `${issueKey}-${Date.now()}`,
     agent,
-    agentIds: [agent.id],
+    agentIds: [...new Set([agent.id, ...(agent.actsAs ? [agent.actsAs] : [])])],
     identity: identity || IDENTITY.OWN_ACCOUNT,
     note: note || null,
-    startedAt: new Date().toISOString(),
-    snapshot: snapshotOf(state),
-    contract: readContract(state.description),
+    startedAt: startedAt || new Date().toISOString(),
+    snapshot,
+    contract: readContract(snapshot.description || state.description),
     attempt: 1,
     status: 'working',
     restoredLog: [],
@@ -52,6 +53,17 @@ export async function startJob(issueKey, agent, { identity, note } = {}) {
   await store.saveJob(job);
   await store.saveReceipt(pendingReceipt(job));
   return job;
+}
+
+/** Records the ticket as it is now, as the "before" picture for future agent work. */
+export async function refreshBaseline(issueKey) {
+  const { state } = await loadIssueState(issueKey);
+  await store.saveBaseline(issueKey, snapshotOf(state));
+}
+
+/** True while a job is open (agent still working or not yet verified). */
+export function isOpen(job) {
+  return Boolean(job) && job.status !== 'verified' && !job.override;
 }
 
 function pendingReceipt(job) {
@@ -87,8 +99,9 @@ export async function verifyJob(issueKey, { claimText, source } = {}) {
     .filter((d) => !job.restoredLog.some((r) => r.kind === d.kind && r.beforeText === d.beforeText));
   const damage = [...open, ...job.restoredLog];
 
-  const claim = claimText !== undefined
-    ? parseClaim(claimText, job.contract.criteria)
+  const foundClaim = claimText !== undefined ? claimText : latestClaimComment(state, job);
+  const claim = foundClaim !== undefined
+    ? parseClaim(foundClaim, job.contract.criteria)
     : previous?.claim || null;
 
   const receipt = buildReceipt({ job, results, damage, claim, checkedAt: new Date().toISOString() });
@@ -102,14 +115,22 @@ export async function verifyJob(issueKey, { claimText, source } = {}) {
   job.status = receipt.verdict === VERDICT.VERIFIED ? 'verified' : 'checked';
   job.history.push({ at: receipt.checkedAt, event: 'checked', verdict: receipt.verdict });
   await store.saveJob(job);
-  return { ...receipt, tally };
+  return { ...receipt, tally, tallyText: tallyLine(tally) };
+}
+
+/** The agent's latest "done" comment since the job started, if any. */
+function latestClaimComment(state, job) {
+  const since = Date.parse(job.startedAt);
+  const claims = (state.comments || [])
+    .filter((c) => job.agentIds.includes(c.authorId) && Date.parse(c.created || 0) >= since && isCompletionClaim(c.text));
+  return claims.length ? claims[claims.length - 1].text : undefined;
 }
 
 export async function getReceiptWithTally(issueKey) {
   const receipt = await store.getReceipt(issueKey);
   if (!receipt) return null;
   const tally = receipt.agent?.id ? await store.getTally(receipt.agent.id) : null;
-  return { ...receipt, tally };
+  return { ...receipt, tally, tallyText: tallyLine(tally) };
 }
 
 /** Puts back one damaged item, then re-checks. */
@@ -139,7 +160,7 @@ export async function restoreDamage(issueKey, damageId, actor) {
 }
 
 /** Tells the agent exactly what is missing (W-09). Returns what was sent. */
-export async function sendBackToAgent(issueKey, { runTestAgentFix } = {}) {
+export async function sendBackToAgent(issueKey, { runTestAgentFix, asPerson = false } = {}) {
   const job = await store.getJob(issueKey);
   const receipt = await store.getReceipt(issueKey);
   if (!job || !receipt) throw new Error('No agent work to send back.');
@@ -149,7 +170,8 @@ export async function sendBackToAgent(issueKey, { runTestAgentFix } = {}) {
   }
   const isTest = job.agent.kind === 'test';
   const doc = correctionDoc(receipt, isTest ? null : job.agent.id, job.agent.name);
-  await jira.addComment(issueKey, doc);
+  // Rovo agents only answer mentions made by a person, not by an app.
+  await (asPerson && !isTest ? jira.addCommentAsUser(issueKey, doc) : jira.addComment(issueKey, doc));
   job.attempt += 1;
   job.status = 'sent_back';
   job.history.push({ at: new Date().toISOString(), event: 'sent_back', attempt: job.attempt });

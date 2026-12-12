@@ -15,6 +15,7 @@ export const IDENTITY = {
   OWN_ACCOUNT: 'own_account',
   AS_PERSON: 'as_person',
   TEST_AGENT: 'test_agent',
+  AGENT_SESSION: 'agent_session',
 };
 
 export function buildReceipt({ job, results, damage, claim, checkedAt }) {
@@ -70,13 +71,29 @@ export function gateDecision(receipt) {
   };
 }
 
-/** Running tally per agent: how many jobs ended verified. */
+/**
+ * Running tally per agent: how many jobs are verified and how many failed.
+ * Jobs in neither group are waiting for a person (needs review) or in progress.
+ */
 export function updateTally(tally, receipt, previousVerdict) {
-  const next = { jobs: 0, verified: 0, ...tally };
+  const next = { jobs: 0, verified: 0, failed: 0, ...tally };
   if (!previousVerdict) next.jobs += 1;
-  const wasVerified = previousVerdict === VERDICT.VERIFIED;
-  const isVerified = receipt.verdict === VERDICT.VERIFIED;
-  if (isVerified && !wasVerified) next.verified += 1;
-  if (!isVerified && wasVerified) next.verified = Math.max(0, next.verified - 1);
+  for (const [field, verdict] of [['verified', VERDICT.VERIFIED], ['failed', VERDICT.FAILED]]) {
+    const was = previousVerdict === verdict;
+    const is = receipt.verdict === verdict;
+    if (is && !was) next[field] += 1;
+    if (!is && was) next[field] = Math.max(0, next[field] - 1);
+  }
   return next;
+}
+
+/** One line for the panel, e.g. "Track record: 1 verified, 2 not verified, 1 needs review". */
+export function tallyLine(tally) {
+  if (!tally?.jobs) return '';
+  const failed = tally.failed || 0;
+  const review = Math.max(0, tally.jobs - tally.verified - failed);
+  const parts = [`${tally.verified} verified`];
+  if (failed) parts.push(`${failed} not verified`);
+  if (review) parts.push(`${review} needs review`);
+  return `Track record: ${parts.join(', ')}`;
 }

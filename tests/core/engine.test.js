@@ -110,9 +110,9 @@ describe('gate and tally', () => {
 
   it('counts a job once and tracks verified outcomes', () => {
     let tally = updateTally({}, { verdict: VERDICT.FAILED }, null);
-    expect(tally).toEqual({ jobs: 1, verified: 0 });
+    expect(tally).toEqual({ jobs: 1, verified: 0, failed: 1 });
     tally = updateTally(tally, { verdict: VERDICT.VERIFIED }, VERDICT.FAILED);
-    expect(tally).toEqual({ jobs: 1, verified: 1 });
+    expect(tally).toEqual({ jobs: 1, verified: 1, failed: 0 });
   });
 
   it('does not blame the agent for edits made only by people', () => {
@@ -121,5 +121,25 @@ describe('gate and tally', () => {
     const a = runAgent(b, { ops: [], sabotage: { index: 0, text: 'Edited by a person' } });
     const damage = findDamage(b, a, { descriptionAuthors: ['person-1'], agentIds: ['agent-1'] });
     expect(damage[0].byAgent).toBe(false);
+  });
+});
+
+describe('link criteria', () => {
+  it('accepts a link the agent wrote into the description', async () => {
+    const { evaluateCriteria, RESULT } = await import('../../src/backend/core/checks.js');
+    const base = { descriptionText: '', headings: [], labels: [], attachments: [], linkCount: 0, comments: [], descriptionLinks: ['https://old.example'] };
+    const crit = [{ id: 'c1', text: 'Link the runbook page', check: { type: 'link' } }];
+    const after = { ...base, descriptionLinks: ['https://old.example', 'https://wiki.example/runbook'] };
+    expect(evaluateCriteria(crit, base, after)[0]).toMatchObject({ result: RESULT.VERIFIED, evidence: 'Link added in the description: https://wiki.example/runbook' });
+    expect(evaluateCriteria(crit, base, base)[0].result).toBe(RESULT.NOT_DONE);
+  });
+
+  it('finds links in Atlassian document format', async () => {
+    const { linkUrls } = await import('../../src/backend/core/adf.js');
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'Runbook', marks: [{ type: 'link', attrs: { href: 'https://wiki.example/runbook' } }] },
+      { type: 'inlineCard', attrs: { url: 'https://wiki.example/card' } },
+    ] }] };
+    expect(linkUrls(doc)).toEqual(['https://wiki.example/runbook', 'https://wiki.example/card']);
   });
 });

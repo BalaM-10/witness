@@ -29,7 +29,7 @@ function evaluate(check, before, after, ctx) {
     case 'status': return valueCheck('Status', check.value, before.status, after.status);
     case 'section': return sectionCheck(check.value, before, after);
     case 'mentions': return mentionsCheck(check.value, before, after, ctx);
-    case 'link': return countCheck('link', before.linkCount, after.linkCount);
+    case 'link': return linkCheck(before, after);
     case 'attachment': return countCheck('attachment', before.attachments.length, after.attachments.length);
     case 'comment': return commentCheck(check.value, after, ctx);
     case 'pr_merged': return prCheck(after.dev);
@@ -75,6 +75,17 @@ function mentionsCheck(phrase, before, after, ctx) {
   const comment = agentComments(after, ctx).find((c) => norm(c.text).includes(target));
   if (comment) return { result: RESULT.VERIFIED, evidence: `Agent comment mentions "${phrase}".` };
   return { result: RESULT.NOT_DONE, evidence: `"${phrase}" is not in the description or the agent's comments.` };
+}
+
+function linkCheck(before, after) {
+  const formal = countCheck('link', before.linkCount, after.linkCount);
+  if (formal.result === RESULT.VERIFIED) return formal;
+  const had = new Set(before.descriptionLinks || []);
+  const added = (after.descriptionLinks || []).filter((url) => !had.has(url));
+  if (added.length) {
+    return { result: RESULT.VERIFIED, evidence: `Link added in the description: ${added[0]}` };
+  }
+  return { result: RESULT.NOT_DONE, evidence: 'No new link on the ticket or in its description since the agent started.' };
 }
 
 function countCheck(kind, beforeCount, afterCount) {

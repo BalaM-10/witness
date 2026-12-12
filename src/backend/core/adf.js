@@ -94,6 +94,19 @@ export const bulletList = (items) => ({
   content: items.map((item) => ({ type: 'listItem', content: [typeof item === 'string' ? paragraph(item) : item] })),
 });
 
+/** Every URL linked from the document (link marks, inline/block cards). */
+export function linkUrls(doc) {
+  const urls = new Set();
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return;
+    for (const mark of node.marks || []) if (mark.type === 'link' && mark.attrs?.href) urls.add(mark.attrs.href);
+    if (['inlineCard', 'blockCard', 'embedCard'].includes(node.type) && node.attrs?.url) urls.add(node.attrs.url);
+    (node.content || []).forEach(walk);
+  };
+  walk(doc);
+  return [...urls];
+}
+
 export function docFromParagraphs(lines) {
   return { type: 'doc', version: 1, content: lines.map((line) => paragraph(line)) };
 }
