@@ -142,7 +142,7 @@ function App() {
   return (
     <Stack space="space.400">
       <Stack space="space.100">
-        <Heading size="large">Witness: AI agent work in {data.projectKey}</Heading>
+        <Heading size="large">AI agent work in {data.projectKey}</Heading>
         <Text>{report.headline}</Text>
       </Stack>
 

@@ -15,7 +15,7 @@ modules:
         function: resolver
       render: native
       title: Witness
-      label: Witness
+      label: Agent work check
       dynamicProperties:
         function: context-status
 
