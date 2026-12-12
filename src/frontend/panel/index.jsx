@@ -168,6 +168,11 @@ function Receipt({ receipt, gate, confirm, busy, run }) {
 
       <CriteriaQuality quality={receipt.quality} compact />
 
+      {receipt.closedUnverified && (
+        <SectionMessage appearance="error" title="Closed without verification">
+          <Text>{`This ticket reached Done on ${new Date(receipt.closedUnverified.at).toLocaleString()} while ${receipt.closedUnverified.reason.replace(/\.$/, '')}. The Done gate is not on for its workflow.`}</Text>
+        </SectionMessage>
+      )}
       {receipt.stale && (
         <SectionMessage appearance="warning" title="Changed since it was verified">
           <Text>Someone edited {receipt.stale.fields.join(', ')} after Claimcheck verified this ticket. Click Re-check before moving it to Done.</Text>

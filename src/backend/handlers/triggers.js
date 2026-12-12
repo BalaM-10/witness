@@ -20,6 +20,8 @@ import { VERDICT, IDENTITY, markStale } from '../core/receipt.js';
 import { docText, docFromBlocks, paragraph, text } from '../core/adf.js';
 import { sessionAt } from '../core/agentSession.js';
 import { sessionsOf, jobForSession, checkEndedSessions } from '../services/sessions.js';
+import { checkClosedWithoutVerification } from '../services/gateWatch.js';
+import { liveGateInput } from './validator.js';
 
 const log = (...args) => console.log('[witness]', ...args);
 
@@ -85,6 +87,13 @@ export async function onUpdated(event) {
 
   const fields = (event.changelog?.items || []).map((i) => i.field || i.fieldId);
   log(`${issueKey}: updated by ${actorId}, fields: ${fields.join(', ') || 'none'}`);
+
+  // 0. A ticket reached Done although the gate would have blocked it: the gate
+  //    is not on for this workflow. Say so on the ticket and the project page.
+  if (changed(event, 'status') && event.issue?.fields?.status?.statusCategory?.key === 'done') {
+    await checkClosedWithoutVerification(issueKey, liveGateInput)
+      .catch((e) => log(`${issueKey}: closed-ticket check skipped: ${e.message}`));
+  }
 
   // 1. An edit made inside a Jira agent session is the agent's work: check it.
   const inSession = await sessionJob(issueKey, actorId, await latestChangeAt(issueKey, actorId));

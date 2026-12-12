@@ -63,6 +63,7 @@ function TicketTable({ tickets }) {
       t.falseClaims ? `${t.falseClaims} false claim${t.falseClaims > 1 ? 's' : ''}` : null,
       t.decidedByPerson ? 'decided by a person' : null,
       t.outOfDate ? 'changed since verified' : null,
+      t.closedUnverified ? 'closed without verification' : null,
     ].filter(Boolean).join(', ');
     return {
       key: t.issueKey,
@@ -137,6 +138,28 @@ function Setup({ data, reload }) {
   );
 }
 
+const GATE_STEPS = 'Open the project\'s workflow, select the transition into Done, choose Add rule, pick "Claimcheck verified work gate", and save. Jira only lets a person add workflow rules.';
+
+function GateCard({ gate }) {
+  if (!gate || gate.state === 'on') {
+    return gate ? <SectionMessage appearance="success" title="Done gate is on"><Text>{`It last checked ${gate.issueKey} on ${new Date(gate.at).toLocaleString()}.`}</Text></SectionMessage> : null;
+  }
+  if (gate.state === 'missing') {
+    return (
+      <SectionMessage appearance="error" title="Done gate is not on">
+        <Text>{`${gate.issueKey} reached Done without verified work on ${new Date(gate.at).toLocaleString()}, so the gate is not on for its workflow.`}</Text>
+        <Text>{GATE_STEPS}</Text>
+      </SectionMessage>
+    );
+  }
+  return (
+    <SectionMessage appearance="warning" title="Done gate hasn't run in this project yet">
+      <Text>Without it, Claimcheck reports on agent work but can't stop unverified work from reaching Done.</Text>
+      <Text>{GATE_STEPS}</Text>
+    </SectionMessage>
+  );
+}
+
 function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -157,6 +180,8 @@ function App() {
         <Text>{report.headline}</Text>
       </Stack>
 
+      <GateCard gate={data.gate} />
+
       {t.tickets > 0 && (
         <Inline space="space.150" shouldWrap>
           <Stat value={t.tickets} label="Tickets checked" />
@@ -166,6 +191,7 @@ function App() {
           <Stat value={t.falseClaims} label="False claims caught" />
           <Stat value={t.damage} label="Unwanted changes found" />
           <Stat value={t.needsPerson + t.decidedByPerson} label="Needed a person" />
+          {t.closedUnverified > 0 && <Stat value={t.closedUnverified} label="Closed without verification" />}
         </Inline>
       )}
 

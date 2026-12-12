@@ -14,6 +14,7 @@ import { assessContract } from '../core/quality.js';
 import { loadIssueState } from '../services/issueState.js';
 import { buildReport } from '../core/report.js';
 import { checkEndedSessions, readSessions } from '../services/sessions.js';
+import { gateStatus } from '../services/gateWatch.js';
 import { maybeSendBack } from './triggers.js';
 
 const resolver = new Resolver();
@@ -113,12 +114,13 @@ resolver.define('getAdmin', safe(async () => adminState()));
 resolver.define('getProjectReport', safe(async (req) => {
   const projectKey = req.context?.extension?.project?.key || req.payload?.projectKey;
   if (!projectKey) throw new Error('No project in context.');
-  const [receipts, settings, isAdmin] = await Promise.all([
+  const [receipts, settings, isAdmin, gate] = await Promise.all([
     store.listReceipts(projectKey),
     store.getSettings(),
     jira.userIsAdmin().catch(() => false),
+    gateStatus(projectKey).catch(() => ({ state: 'unknown' })),
   ]);
-  return { projectKey, report: buildReport(receipts), settings, isAdmin };
+  return { projectKey, report: buildReport(receipts), settings, isAdmin, gate };
 }));
 
 resolver.define('createDemoTicketsHere', safe(async (req) => {

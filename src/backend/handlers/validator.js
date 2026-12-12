@@ -14,10 +14,11 @@ import { store } from '../services/store.js';
 import { readSessions } from '../services/sessions.js';
 import { loadIssueState } from '../services/issueState.js';
 import { gateDecision, GATE_ERROR_MESSAGE, VERDICT, fingerprintOf, fingerprintChanges } from '../core/receipt.js';
+import { noteGateRan } from '../services/gateWatch.js';
 
 const FIELD_NAMES = { description: 'description', labels: 'labels', priority: 'priority', attachments: 'attachments', links: 'links', status: 'status' };
 
-export async function liveGateInput(issueKey, receipt) {
+export async function liveGateInput(issueKey, receipt, { ignoreStatus = false } = {}) {
   if (!receipt) {
     const { sessions } = await readSessions(issueKey);
     const latest = sessions[sessions.length - 1];
@@ -25,8 +26,9 @@ export async function liveGateInput(issueKey, receipt) {
   }
   if (receipt.verdict === VERDICT.VERIFIED && !receipt.override && receipt.fingerprint) {
     const { state } = await loadIssueState(issueKey);
-    const criteria = receipt.fingerprint.status ? [{ check: { type: 'status' } }] : [];
-    const changed = fingerprintChanges(receipt.fingerprint, fingerprintOf(state, criteria)).map((k) => FIELD_NAMES[k] || k);
+    const then = ignoreStatus ? { ...receipt.fingerprint, status: null } : receipt.fingerprint;
+    const criteria = then.status ? [{ check: { type: 'status' } }] : [];
+    const changed = fingerprintChanges(then, fingerprintOf(state, criteria)).map((k) => FIELD_NAMES[k] || k);
     return { changed };
   }
   return {};
@@ -35,6 +37,7 @@ export async function liveGateInput(issueKey, receipt) {
 export async function validateDone(args) {
   const issueKey = args?.issue?.key;
   if (!issueKey) return { result: true };
+  await noteGateRan(issueKey);
   try {
     const receipt = await store.getReceipt(issueKey);
     const decision = gateDecision(receipt, await liveGateInput(issueKey, receipt));

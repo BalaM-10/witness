@@ -9,7 +9,7 @@ Teams now hand Jira tickets to AI agents. The agent says "done" and moves on. Ji
 Claimcheck is a Forge app for Jira. It does five things:
 
 1. **Watches.** Claimcheck keeps a picture of each ticket as it was before an agent starts. That covers Rovo agents started with Jira's **Start work** and agents that have their own Jira account. Jira sends apps no event when an agent session ends, so Claimcheck also looks for finished sessions every five minutes: a session that changed nothing is still checked, and Jira's "complete" is treated as the agent's claim.
-2. **Checks.** When the agent says it's done, Claimcheck checks every acceptance criterion against the ticket itself. The checks are fixed rules, not another AI's opinion, and each result shows its evidence (the file, the link, the text). Each criterion comes out as *verified*, *not done*, or *can't verify*. Anything the rules can't decide goes to a person.
+2. **Checks.** When the agent says it's done, Claimcheck checks every acceptance criterion it has a reliable rule for against the ticket itself. The agent doesn't have to submit anything or cooperate: Claimcheck reads what actually changed. The checks are fixed rules, not another AI's opinion, and each result shows its evidence (the file, the link, the text). Each criterion comes out as *verified*, *not done*, or *can't verify*. Anything the rules can't decide goes to a person.
 3. **Sends it back.** When work is missing, Claimcheck writes exactly what to fix on the ticket. Rovo agents only respond to people, so for them a person clicks **Send back to agent** and the message is posted in that person's name. Agents with their own account can be sent back automatically.
 4. **Checks at the right moment.** When a ticket enters a review status such as *Verify* or *In Review*, Claimcheck checks it automatically, whoever moved it.
 5. **Guards Done.** Once an agent has worked on a ticket, a workflow rule only lets it move to Done when the work is verified, or when a person records what they checked (or an override with a reason). The rule reads Jira at the moment someone moves the ticket:
@@ -31,7 +31,9 @@ Claimcheck also spots collateral damage: text overwritten, sections removed, lab
 - It checks what the acceptance criteria ask for on the ticket (plus pull request and build status from Jira's development panel). It does not review code quality.
 - When a criterion doesn't name the file or page ("Attach the test report"), any new attachment or link counts. Claimcheck shows which one was added so a person can see it is the right one. Name the file, for example *Attach "test-report.pdf"*, and Claimcheck checks the name.
 - To tell a Rovo agent's edits from the person who started it, Claimcheck reads the agent-session entries Jira writes in the ticket history. Jira doesn't document these. If an entry is in a format Claimcheck can't read, the panel says so ("Can't tell which edits were the agent's") instead of quietly crediting the agent's edits to the person.
-- The checks are rules over the ticket's text and fields. A section with real-looking text under it passes, even if the text is wrong. That is why every receipt shows the evidence, and why anything the rules can't decide goes to a person.
+- The background check every five minutes covers tickets Claimcheck has seen in the last 30 days, up to the 100 most recent. Older tickets are still checked when someone opens them, and the Done gate always reads the ticket's history itself, so it never depends on the background check.
+- The Done gate is a workflow rule that only a person can add. The project page shows whether it is on: it says so once the gate has run, and if an unverified ticket reaches Done anyway, Claimcheck marks it "Closed without verification" on the ticket and the project page.
+- The checks are rules over the ticket's text and fields. They prove structure, not meaning: a section with real-looking text under it passes, even if the text is wrong. That is why every receipt shows the evidence, and why anything the rules can't decide goes to a person.
 
 ## How it differs
 
@@ -62,7 +64,7 @@ The app is deployed to Forge production for the pilot; it has no outside users y
 4. The test agent, *Shortcut Sam*, follows a fixed script that cuts corners on purpose. Claimcheck catches it: the agent claimed everything was done, but one criterion is not done and one paragraph was overwritten. Done is blocked.
 5. Press **Restore**, then **Send back to agent**. Sam fixes the rest and the receipt turns green.
 
-Shortcut Sam is a scripted test agent, so anyone can see the whole loop in two minutes. With a real agent, open a sample ticket, choose **Start work** and pick any Rovo agent.
+Shortcut Sam is a fault-injection tool, not a real agent: it follows a fixed script that makes the mistakes the pilot found in a real Rovo agent (placeholders, skipped criteria, overwritten text), so anyone can see the whole loop in two minutes. With a real agent, open a sample ticket, choose **Start work** and pick any Rovo agent.
 
 ## Project layout
 
@@ -136,4 +138,4 @@ To be exact, add a tag such as `[check: label payments]` or `[check: section "Ro
 
 ## Data
 
-Everything stays inside Atlassian. Claimcheck uses Forge storage and the Jira REST API, and makes no outside calls. It reports the account IDs it stores to Atlassian's personal data reporting service once a week and removes closed accounts (see [PRIVACY.md](PRIVACY.md)). Outside tools reach the MCP tools through Atlassian's own MCP endpoint, after an admin allows it.
+Everything stays inside Atlassian. Claimcheck uses Forge storage and the Jira REST API, and makes no calls to third parties. It reports the account IDs it stores to Atlassian's personal data reporting service once a week and removes closed accounts (see [PRIVACY.md](PRIVACY.md)). Outside tools reach the MCP tools through Atlassian's own MCP endpoint, after an admin allows it.

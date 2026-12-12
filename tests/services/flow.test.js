@@ -619,3 +619,47 @@ describe('Done gate reads Jira live (second review)', () => {
     expect(unreadableSessionMarkers(issue.changelog)).toBe(1);
   });
 });
+
+describe('Done gate not on (third review)', () => {
+  it('a ticket that reaches Done unverified is flagged on the ticket and the project page', async () => {
+    const { onUpdated } = await import('../../src/backend/handlers/triggers.js');
+    const { gateStatus } = await import('../../src/backend/services/gateWatch.js');
+    const [first] = await createDemoTickets('KAN');
+    const key = first.key;
+    await runTestAgent(key); // fails on purpose
+    expect((await gateStatus('KAN')).state).toBe('unknown');
+    const issue = db.issues.get(key);
+    issue.fields.status = { name: 'Done', statusCategory: { key: 'done' } };
+    const event = { issue: { key, fields: issue.fields }, atlassianId: PERSON_ID, changelog: { items: [{ field: 'status', toString: 'Done' }] } };
+    await onUpdated(event);
+    await onUpdated(event); // a repeated event does not post twice
+    const receipt = db.kv.get(`receipt:${key}`);
+    expect(receipt.closedUnverified.reason).toMatch(/not verified/);
+    expect(db.comments.filter((c) => c.key === key && JSON.stringify(c.body).includes('Closed without verification')).length).toBe(1);
+    expect((await gateStatus('KAN')).state).toBe('missing');
+    expect(buildReport([receipt]).totals.closedUnverified).toBe(1);
+  });
+
+  it('a gate run marks the gate as on', async () => {
+    const { gateStatus } = await import('../../src/backend/services/gateWatch.js');
+    const [first] = await createDemoTickets('KAN');
+    await validateDone({ issue: { key: first.key } });
+    expect((await gateStatus('KAN')).state).toBe('on');
+  });
+
+  it('verified work reaching Done is not flagged, even when a criterion checked the status', async () => {
+    const { onUpdated } = await import('../../src/backend/handlers/triggers.js');
+    const [first] = await createDemoTickets('KAN');
+    const key = first.key;
+    await runTestAgent(key);
+    for (const item of db.kv.get(`receipt:${key}`).damage.filter((d) => !d.restored)) await restoreDamage(key, item.id, PERSON_ID);
+    await sendBackToAgent(key, { runTestAgentFix });
+    const r = db.kv.get(`receipt:${key}`);
+    r.fingerprint.status = 'In Review';
+    db.kv.set(`receipt:${key}`, r);
+    const issue = db.issues.get(key);
+    issue.fields.status = { name: 'Done', statusCategory: { key: 'done' } };
+    await onUpdated({ issue: { key, fields: issue.fields }, atlassianId: PERSON_ID, changelog: { items: [{ field: 'status', toString: 'Done' }] } });
+    expect(db.kv.get(`receipt:${key}`).closedUnverified).toBeUndefined();
+  });
+});

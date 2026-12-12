@@ -13,7 +13,7 @@ const VERDICT_GROUP = {
 };
 
 function emptyCounts() {
-  return { tickets: 0, verified: 0, notVerified: 0, needsPerson: 0, working: 0, noCriteria: 0, falseClaims: 0, saidDoneWasnt: 0, sentBack: 0, verifiedFirstTime: 0, damage: 0, decidedByPerson: 0, outOfDate: 0 };
+  return { tickets: 0, verified: 0, notVerified: 0, needsPerson: 0, working: 0, noCriteria: 0, falseClaims: 0, saidDoneWasnt: 0, sentBack: 0, verifiedFirstTime: 0, damage: 0, decidedByPerson: 0, outOfDate: 0, closedUnverified: 0 };
 }
 
 function add(counts, r) {
@@ -26,6 +26,7 @@ function add(counts, r) {
   counts.damage += (r.damage || []).filter((d) => d.byAgent).length;
   if (r.override) counts.decidedByPerson += 1;
   if (r.stale) counts.outOfDate += 1;
+  if (r.closedUnverified) counts.closedUnverified += 1;
 }
 
 /**
@@ -58,6 +59,7 @@ export function buildReport(receipts) {
       falseClaims: (r.criteria || []).filter((c) => c.falseClaim).length,
       decidedByPerson: Boolean(r.override),
       outOfDate: Boolean(r.stale),
+      closedUnverified: Boolean(r.closedUnverified),
       checkedAt: r.checkedAt,
     }))
     .sort((a, b) => Date.parse(b.checkedAt || 0) - Date.parse(a.checkedAt || 0));

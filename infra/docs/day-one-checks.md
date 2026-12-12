@@ -23,5 +23,7 @@ Run these once after each deploy. They confirm the platform behaves the way Clai
 | 16 | Unchecked session blocks Done | Start work with a Rovo agent, let it finish, and try Done without opening the ticket | Refused: "worked on this ticket and its work has not been checked yet" |
 | 17 | Running session blocks Done | Try Done while the agent is still working | Refused: "still working on this ticket" |
 | 18 | No criteria needs a person | Start work on a ticket with no acceptance criteria, then try Done | Refused until **I checked it, allow Done** |
+| 19 | Gate status shows | Project page after any Done attempt with the gate on | Green "Done gate is on" |
+| 20 | Missing gate is caught | In a project without the gate, move a failed ticket to Done | Comment "Closed without verification"; project page shows red "Done gate is not on" |
 
 If check 1 fails, note the agent's account id and add it under **Other agent account ids** on the Claimcheck setup page.
