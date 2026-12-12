@@ -54,6 +54,10 @@ A plain Rovo Studio agent was started with **Start work** on 30 everyday tickets
 - Claimcheck's verdict matched a hand check on all 30 (after fixing two false greens the pilot found: placeholder sections, and "Non-goals" matching "Goals").
 - Sent back 7 failed tickets: criteria met went from 5 of 23 to 17 of 23; 2 of the 7 tickets reached Verified.
 
+### Held-out test
+
+12 tickets (57 criteria) written by four other AI models, never shown Claimcheck, with the rules frozen first. Same agent, same no-coaching setup. The agent met 22 of 57 criteria and fully finished 1 ticket; Jira marked 6 sessions "complete", 5 of them not done. Claimcheck marked nothing Verified that wasn't done (0 false greens). The frozen rules read only 6 of the 57 criteria correctly and misread 5; after fixes (tuned on the same tickets) they read 16 with none misread. Details and per-criterion results: [infra/eval/HOLDOUT.md](infra/eval/HOLDOUT.md).
+
 The app is deployed to Forge production for the pilot; it has no outside users yet.
 
 ## Try it in two minutes

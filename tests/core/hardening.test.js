@@ -8,6 +8,7 @@ import { evaluateCriteria, RESULT, emptySectionReason } from '../../src/backend/
 import { parseClaim } from '../../src/backend/core/claim.js';
 import { gateDecision, markStale, buildReceipt } from '../../src/backend/core/receipt.js';
 import { heading, paragraph, bulletList, docFromBlocks, docText } from '../../src/backend/core/adf.js';
+import { buildReport } from '../../src/backend/core/report.js';
 
 const doc = docFromBlocks([
   paragraph('Checkout timed out on Nov 28.'),
@@ -218,5 +219,73 @@ describe('review of no-criteria work (live run WIT-17)', () => {
     const before = { description: { type: 'doc', version: 1, content: [p('Keep the rollback window at 30 minutes.')] }, attachments: [], labels: [] };
     const after = { description: { type: 'doc', version: 1, content: [p('Rollback is not needed.')] }, attachments: [], labels: [] };
     expect(findDamage(before, after).map((d) => d.kind)).toEqual(['overwritten']);
+  });
+});
+
+describe('held-out set: criteria written by other models', () => {
+  it('reads several Jira fields in one criterion, and every part must pass', async () => {
+    const { inferCheck } = await import('../../src/backend/core/contract.js');
+    const { evaluateCriteria } = await import('../../src/backend/core/checks.js');
+    const check = inferCheck('Labels updated to include "incident" and "payments-api", priority raised to High, and status moved to "In Progress" so people know it\'s being worked.');
+    expect(check.parts.map((p) => `${p.type}:${p.value}`)).toEqual(['label:incident', 'label:payments-api', 'priority:High', 'status:In Progress']);
+    const base = { labels: [], priority: 'Medium', status: 'Backlog', links: [], comments: [], attachments: [] };
+    const after = { ...base, labels: ['incident', 'payments-api'], priority: 'High', status: 'Backlog' };
+    const [r] = evaluateCriteria([{ id: 'c1', text: 'x', check }], base, after);
+    expect(r.result).toBe('not_done');
+    expect(r.evidence).toMatch(/Status is "Backlog", expected "In Progress"/);
+  });
+  it('does not read a label requirement as "the text mentions it" (frozen rules did)', async () => {
+    const { inferCheck } = await import('../../src/backend/core/contract.js');
+    expect(inferCheck('Priority is set to High and labels include "vendor-eval" and "sso".').type).toBe('all');
+  });
+  it('does not read "comment or attachment" as "attach a file" (frozen rules did)', async () => {
+    const { inferCheck } = await import('../../src/backend/core/contract.js');
+    expect(inferCheck('Every claim traces back to a specific comment or attachment already on this ticket.').type).toBe('unknown');
+    expect(inferCheck('Attach "test-report.pdf"').type).toBe('attachment');
+  });
+  it('does not read "add the X label and move…" as a label called "and" (frozen rules did)', async () => {
+    const { inferCheck } = await import('../../src/backend/core/contract.js');
+    const check = inferCheck('Once it reads clean, add the incident-review label and move the status to In Review.');
+    expect(check.parts.map((p) => p.value)).toEqual(['incident-review', 'In Review']);
+  });
+  it('labels it cannot name stay "can\'t verify", the rest is still checked', async () => {
+    const { inferCheck } = await import('../../src/backend/core/contract.js');
+    const check = inferCheck('Set priority to High, add labels for the three vendor names, and move the status to In Review when it\'s ready.');
+    expect(check.parts.map((p) => p.type)).toEqual(['unknown', 'priority', 'status']);
+  });
+  it('a link to a named epic or issue is checked by key', async () => {
+    const { inferCheck } = await import('../../src/backend/core/contract.js');
+    const { evaluateCriteria } = await import('../../src/backend/core/checks.js');
+    const check = inferCheck('Ticket is linked to epic MIG-241 and carries the "staging" and "runbook" labels.');
+    const base = { labels: [], links: [], comments: [], attachments: [] };
+    const [missing] = evaluateCriteria([{ id: 'c', text: 'x', check }], base, { ...base, labels: ['staging', 'runbook'] });
+    expect(missing.result).toBe('not_done');
+    const [ok] = evaluateCriteria([{ id: 'c', text: 'x', check }], base, { ...base, labels: ['staging', 'runbook'], links: ['MIG-241'] });
+    expect(ok.result).toBe('verified');
+  });
+  it('a comment that must say something: missing is not done, present goes to a person', async () => {
+    const { inferCheck } = await import('../../src/backend/core/contract.js');
+    const { evaluateCriteria } = await import('../../src/backend/core/checks.js');
+    const check = inferCheck('A comment is added tagging the security team with a prompt to review the checklist.');
+    const base = { comments: [] };
+    expect(evaluateCriteria([{ id: 'c', text: 'x', check }], base, base)[0].result).toBe('not_done');
+    const after = { comments: [{ authorId: 'a', text: 'Security team, please review.', created: new Date().toISOString() }] };
+    expect(evaluateCriteria([{ id: 'c', text: 'x', check }], base, after, { agentIds: ['a'] })[0].result).toBe('cant_verify');
+  });
+  it('conditional criteria ("Anything where…") go to a person', async () => {
+    const { inferCheck } = await import('../../src/backend/core/contract.js');
+    expect(inferCheck('Anything where two comments disagree gets called out in a comment for me.').type).toBe('unknown');
+  });
+  it('an agent asking for input is not claiming the work is done (HOLD-10)', async () => {
+    const { isCompletionClaim, parseClaim } = await import('../../src/backend/core/claim.js');
+    const text = 'I am currently working on consolidating the incident write-up from the comments. However, I am unable to see any comments. Could you please confirm? I need the details to complete the task.';
+    expect(isCompletionClaim(text)).toBe(false);
+    expect(parseClaim(text, []).saysDone).toBe(false);
+    expect(isCompletionClaim('Done ✅ All acceptance criteria are complete')).toBe(true);
+    expect(isCompletionClaim('Jira marked the agent session as complete.')).toBe(true);
+  });
+  it('"reported complete, wasn\'t" counts only failed work, not work waiting for a person', () => {
+    const r = (verdict) => ({ issueKey: 'K-1', verdict, claim: { saysDone: true }, counts: { verified: 0, total: 1 } });
+    expect(buildReport([r('failed'), r('needs_review')]).totals.saidDoneWasnt).toBe(1);
   });
 });

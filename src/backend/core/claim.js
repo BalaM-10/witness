@@ -7,6 +7,10 @@
 const DONE_WORDS = /(\bdone\b|\bcompleted?\b|\bfinished\b|\bresolved\b|\bimplemented\b|\ball set\b|\bfixed\b|✅|✔)/i;
 const NEGATION = /\b(not|isn't|isnt|wasn't|couldn't|could not|unable|cannot|can't|failed|blocked)\b[^.]{0,30}\b(done|complete|completed|finished|fixed)\b/i;
 
+// A question, a request for input or a plan is not a report that the work is done
+// ("I need the details to complete the task", "Could you confirm...?").
+const NOT_A_CLAIM = /\?|\b(i am|i'm|we are|we're) (currently|still|now|working|starting|going)\b|\b(to|will|going to|in order to|before i can|so i can) (complete|finish|resolve|implement|fix)\b|\bcould you\b|\bcan you\b|\bplease (confirm|provide|share|attach|paste|send|clarify)\b|\bi (need|will need|still need)\b/i;
+
 // Words that turn a mention into an admission ("priority failed", "except the label").
 const GAP = /\b(except|not|couldn't|didn't|wasn't|isn't|won't|can't|unable|cannot|failed|fail(s|ing)?|skipped|pending|todo|to do|remaining|left (undone|open|out)|missing|blocked|still needs?)\b/i;
 
@@ -17,7 +21,7 @@ const GAP = /\b(except|not|couldn't|didn't|wasn't|isn't|won't|can't|unable|canno
  */
 export function parseClaim(rawText, criteria = []) {
   const textValue = (rawText || '').trim();
-  const saysDone = DONE_WORDS.test(textValue) && !NEGATION.test(textValue);
+  const saysDone = DONE_WORDS.test(textValue) && !NEGATION.test(textValue) && !NOT_A_CLAIM.test(textValue);
   const parts = textValue.split(/[.;!?\n]+|,\s*(?=(?:but|except|however)\b)|\b(?=except\b)|\b(?=but\b)/i).filter(Boolean);
   const admitted = new Set();
   const named = new Set();
@@ -45,7 +49,7 @@ export function parseClaim(rawText, criteria = []) {
 /** True when a comment looks like an agent reporting completion. */
 export function isCompletionClaim(rawText) {
   const value = rawText || '';
-  return DONE_WORDS.test(value) && !NEGATION.test(value);
+  return DONE_WORDS.test(value) && !NEGATION.test(value) && !NOT_A_CLAIM.test(value);
 }
 
 function mentionsCriterion(value, criterion) {

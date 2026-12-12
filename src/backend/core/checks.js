@@ -36,7 +36,9 @@ function evaluate(check, before, after, ctx) {
     case 'mentions': return mentionsCheck(check.value, before, after, ctx);
     case 'link': return linkCheck(before, after);
     case 'attachment': return attachmentCheck(check.value, before, after);
-    case 'comment': return commentCheck(check.value, after, ctx);
+    case 'comment': return commentCheck(check.value, after, ctx, check.needsPerson);
+    case 'issue_link': return issueLinkCheck(check.value, before, after);
+    case 'all': return allCheck(check.parts, before, after, ctx);
     case 'pr_merged': return prCheck(after.dev);
     case 'build_passing': return buildCheck(after.dev);
     default:
@@ -135,6 +137,23 @@ function linkCheck(before, after) {
   return { result: RESULT.NOT_DONE, evidence: 'No new link on the ticket or in its description since the agent started.' };
 }
 
+function issueLinkCheck(key, before, after) {
+  const linked = (state) => (state.links || []).some((l) => String(l).toUpperCase() === key.toUpperCase());
+  if (linked(after)) return { result: RESULT.VERIFIED, evidence: linked(before) ? `${key} was already linked.` : `Linked to ${key}.` };
+  return { result: RESULT.NOT_DONE, evidence: `The ticket is not linked to ${key}.` };
+}
+
+/** Several requirements in one criterion: all must pass. */
+function allCheck(parts, before, after, ctx) {
+  const results = (parts || []).map((p) => (p.type === 'unknown'
+    ? { result: RESULT.CANT_VERIFY, evidence: `Claimcheck can't tell which ${p.about || 'value'} were meant.` }
+    : evaluate(p, before, after, ctx)));
+  const evidence = results.map((r) => r.evidence).join(' ');
+  if (results.some((r) => r.result === RESULT.NOT_DONE)) return { result: RESULT.NOT_DONE, evidence };
+  if (results.some((r) => r.result === RESULT.CANT_VERIFY)) return { result: RESULT.CANT_VERIFY, evidence };
+  return { result: RESULT.VERIFIED, evidence };
+}
+
 function countCheck(kind, beforeCount, afterCount) {
   if (afterCount > beforeCount) {
     const added = afterCount - beforeCount;
@@ -143,9 +162,12 @@ function countCheck(kind, beforeCount, afterCount) {
   return { result: RESULT.NOT_DONE, evidence: `No new ${kind} since the agent started.` };
 }
 
-function commentCheck(phrase, after, ctx) {
+function commentCheck(phrase, after, ctx, needsPerson = false) {
   const comments = workComments(after, ctx);
   const hit = phrase ? comments.find((c) => norm(c.text).includes(norm(phrase))) : comments[0];
+  if (hit && needsPerson) {
+    return { result: RESULT.CANT_VERIFY, evidence: `Agent posted a comment: "${hit.text.slice(0, 160)}". A person should check it says what was asked.` };
+  }
   if (hit) return { result: RESULT.VERIFIED, evidence: 'Agent posted the requested comment.' };
   return { result: RESULT.NOT_DONE, evidence: 'Agent did not post the requested comment.' };
 }

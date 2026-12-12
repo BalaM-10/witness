@@ -139,7 +139,7 @@ resolver.define('recheckProject', safe(async (req) => {
   let checked = 0;
   for (const r of receipts) {
     if (await store.getJob(r.issueKey)) {
-      await verifyJob(r.issueKey, { source: 'recheck' });
+      await verifyJob(r.issueKey, { source: 'recheck', currentRules: true });
       checked += 1;
     }
   }

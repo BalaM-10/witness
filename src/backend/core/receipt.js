@@ -149,7 +149,7 @@ export function hashText(value) {
  */
 export function fingerprintOf(state, criteria = []) {
   const sorted = (xs) => [...(xs || [])].map(String).sort();
-  const watchesStatus = criteria.some((c) => c.check?.type === 'status');
+  const watchesStatus = criteria.some((c) => c.check?.type === 'status' || (c.check?.parts || []).some((p) => p.type === 'status'));
   return {
     description: hashText(state.descriptionText),
     labels: hashText(sorted(state.labels).join('|')),

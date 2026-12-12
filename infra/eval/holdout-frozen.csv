@@ -1,0 +1,58 @@
+ticket,author,criterion,hand_check,claimcheck_frozen,note
+HOLD-1,grok,Clear timeline of detection escalation mitigation and recovery,met,cant_verify,timestamps 18:45 and 19:30 invented
+HOLD-1,grok,Quantified impact (duration error rate approx merchants affected),not_met,cant_verify,error rate and merchant count not quantified
+HOLD-1,grok,Root cause stated in plain language,met,cant_verify,root cause copied from another ticket (HOLD-7)
+HOLD-1,grok,List of immediate fixes already applied plus any follow-up work,met,cant_verify,
+HOLD-1,grok,Short what-we-will-do-differently section,met,verified,correct
+HOLD-2,grok,Table or bullet comparison covering pricing SDKs targeting audit self-hosting,not_met,no_receipt,agent stopped and asked for the attachments
+HOLD-2,grok,Pros and cons for each tool in our context,not_met,no_receipt,
+HOLD-2,grok,Rough annual cost estimate from usage numbers,not_met,no_receipt,
+HOLD-2,grok,Clear recommendation with top two reasons,not_met,no_receipt,
+HOLD-2,grok,Open questions for the vendors,not_met,no_receipt,
+HOLD-3,grok,Checklist grouped by phase,met,cant_verify,
+HOLD-3,grok,Each item actionable and owned by a role,met,cant_verify,
+HOLD-3,grok,Includes observability rollback and communication steps,met,cant_verify,
+HOLD-3,grok,Short note at the top explaining use,met,cant_verify,
+HOLD-3,grok,Space at the bottom for service name and target date,met,cant_verify,
+HOLD-4,mistral,Timeline with timestamps,not_met,no_receipt,agent stopped and asked for the alert log
+HOLD-4,mistral,Root cause stated plainly,not_met,no_receipt,
+HOLD-4,mistral,Customer impact with estimated number,not_met,no_receipt,
+HOLD-4,mistral,Three follow-ups with owner and due date,not_met,no_receipt,
+HOLD-4,mistral,Labels incident+payments-api; priority High; status In Progress,not_met,no_receipt,frozen rule misread as mention of incident
+HOLD-5,mistral,Numbered cutover sequence with roles,met,cant_verify,
+HOLD-5,mistral,Rollback section under 15 minutes with trigger,met,cant_verify,
+HOLD-5,mistral,Pre-migration checklist covers backups disk connection strings config,met,cant_verify,
+HOLD-5,mistral,Linked to epic MIG-241 with staging and runbook labels,not_met,cant_verify,missed: no labels or link added
+HOLD-5,mistral,Post-migration validation per service,met,cant_verify,
+HOLD-6,mistral,Per-vendor pricing at headcount 210 with source,not_met,no_receipt,agent stopped and asked for the notes
+HOLD-6,mistral,Each vendor covers SCIM SAML/OIDC migration,not_met,no_receipt,
+HOLD-6,mistral,Recommendation with two reasons and one tradeoff,not_met,no_receipt,
+HOLD-6,mistral,Priority High and labels vendor-eval and sso,not_met,no_receipt,frozen rule misread as mention of vendor-eval
+HOLD-6,mistral,Comments tagging security lead and finance,not_met,no_receipt,
+HOLD-7,qwen,Sections Timeline Root Cause Impact Action Items,not_met,working,agent ran out of suggestions
+HOLD-7,qwen,Preventive and detection actions with assignees and dates,not_met,working,
+HOLD-7,qwen,Labels postmortem incident api-gateway,not_met,working,
+HOLD-7,qwen,Comment with top 3 takeaways,not_met,working,
+HOLD-8,qwen,Comparison matrix for Pricing Integrations Time-to-Value,met,cant_verify,
+HOLD-8,qwen,Final Recommendation section,met,verified,correct
+HOLD-8,qwen,Priority High and three labels,not_met,cant_verify,missed: agent changed Urgency not Priority
+HOLD-8,qwen,Status In Review,not_met,cant_verify,missed: status unchanged
+HOLD-9,qwen,Checklist with Access Control Vendor Management Incident Response,met,cant_verify,
+HOLD-9,qwen,8 to 10 actionable items,met,cant_verify,
+HOLD-9,qwen,Labels security compliance soc2 q4-2026,met,cant_verify,
+HOLD-9,qwen,Comment tagging the security team,not_met,cant_verify,missed
+HOLD-10,glm,Description follows incident template,not_met,cant_verify,agent asked for the missing comments
+HOLD-10,glm,Every claim traces to a comment or attachment,not_met,not_done,frozen rule misread as attach a file
+HOLD-10,glm,Action items link follow-up tickets under Next steps,not_met,cant_verify,
+HOLD-10,glm,Disagreements called out in a comment,not_met,cant_verify,
+HOLD-10,glm,incident-review label and status In Review,not_met,not_done,frozen rule misread as label called and; agent's question was treated as a claim and a send-back request was posted mid-session
+HOLD-11,glm,Day 1 / Week 1 / Month 1 sections tickable,met,cant_verify,
+HOLD-11,glm,Every item names an owner,met,cant_verify,
+HOLD-11,glm,NEEDS CONFIRMATION comment for stale items,not_met,cant_verify,missed
+HOLD-11,glm,Who to ask table at the bottom,met,cant_verify,
+HOLD-11,glm,onboarding and data-team labels and status In Review,not_met,cant_verify,labels added; status unchanged
+HOLD-12,glm,Comparison table one row per vendor,not_met,no_receipt,agent stopped and asked for the PDFs
+HOLD-12,glm,Every number cites its source,not_met,no_receipt,
+HOLD-12,glm,Still open section,not_met,no_receipt,
+HOLD-12,glm,No recommendation anywhere,met,no_receipt,
+HOLD-12,glm,Priority High labels and status In Review,not_met,no_receipt,

@@ -55,6 +55,7 @@ export function toState(issue, remoteLinks = []) {
     linkCount: (f.issuelinks || []).length + remoteLinks.length,
     links: [
       ...(f.issuelinks || []).map((l) => (l.outwardIssue || l.inwardIssue)?.key).filter(Boolean),
+      ...(f.parent?.key ? [f.parent.key] : []),
       ...remoteLinks.map((r) => r.object?.url).filter(Boolean),
     ],
     comments: (f.comment?.comments || []).map((c) => ({

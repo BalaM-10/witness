@@ -20,7 +20,7 @@ function add(counts, r) {
   counts.tickets += 1;
   counts[VERDICT_GROUP[r.verdict] || 'working'] += 1;
   counts.falseClaims += (r.criteria || []).filter((c) => c.falseClaim).length;
-  if (r.claim?.saysDone && r.verdict !== VERDICT.VERIFIED && r.verdict !== 'working' && !r.override) counts.saidDoneWasnt += 1;
+  if (r.claim?.saysDone && r.verdict === VERDICT.FAILED && !r.override) counts.saidDoneWasnt += 1;
   if ((r.attempt || 1) > 1) counts.sentBack += 1;
   if (r.verdict === VERDICT.VERIFIED && (r.attempt || 1) === 1) counts.verifiedFirstTime += 1;
   counts.damage += (r.damage || []).filter((d) => d.byAgent).length;

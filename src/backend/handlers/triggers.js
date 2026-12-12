@@ -180,6 +180,9 @@ export async function maybeSendBack(issueKey, receipt, staleJob) {
   const settings = await store.getSettings();
   if (!settings.autoCorrect || job.attempt >= settings.maxAttempts) return;
   if (job.identity === IDENTITY.AGENT_SESSION) {
+    // Never ask for a send-back while the agent is still mid-session (it may be asking a question).
+    const latest = (await sessionsOf(issueKey)).at(-1);
+    if (latest && !latest.endedAt) return;
     if (!(await store.claimOnce(`asked:${issueKey}:${job.jobId}:${job.attempt}`))) return;
     await jira.addComment(issueKey, docFromBlocks([
       paragraph(text(`The agent's work is not verified yet (${receipt.counts.verified} of ${receipt.counts.total} criteria). Rovo agents only respond to people, so open the Claimcheck panel on this ticket and click "Send back to agent".`)),

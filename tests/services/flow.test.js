@@ -663,3 +663,40 @@ describe('Done gate not on (third review)', () => {
     expect(db.kv.get(`receipt:${key}`).closedUnverified).toBeUndefined();
   });
 });
+
+describe('send-back timing (held-out run)', () => {
+  it('does not ask a person to send work back while the agent session is still open', async () => {
+    const { onCommented, onUpdated } = await import('../../src/backend/handlers/triggers.js');
+    const [first] = await createDemoTickets('KAN');
+    const key = first.key;
+    const issue = db.issues.get(key);
+    issue.changelog.push({ created: new Date(Date.now() - 2000).toISOString(), author: { accountId: PERSON_ID }, items: [{ field: 'AgentSession', to: JSON.stringify({ v: 1, eventType: 'STARTED', sessionId: 'q1', agentAccountId: AGENT_ID, authorAccountId: PERSON_ID }) }] });
+    db.actor = PERSON_ID;
+    const { updateFields } = (await import('../../src/backend/services/jira.js')).jira;
+    const desc = structuredClone(issue.fields.description);
+    desc.content[0] = { type: 'paragraph', content: [{ type: 'text', text: 'Draft in progress.' }] };
+    await updateFields(key, { description: desc });
+    await onUpdated({ issue: { key }, atlassianId: PERSON_ID, changelog: { items: [{ field: 'description' }] } });
+    const before = db.comments.length;
+    // A done-sounding comment while the session is still open.
+    await onCommented({ issue: { key }, comment: { author: { accountId: PERSON_ID }, created: new Date().toISOString(), body: 'All done ✅' } });
+    expect(db.comments.slice(before).some((c) => JSON.stringify(c.body).includes('Send back to agent'))).toBe(false);
+  });
+});
+
+describe('re-check uses the current rules', () => {
+  it('re-reads stored criteria and the stored claim with today\'s rules', async () => {
+    const { verifyJob } = await import('../../src/backend/services/jobs.js');
+    const [first] = await createDemoTickets('KAN');
+    const key = first.key;
+    await runTestAgent(key);
+    const job = db.kv.get(`job:${key}`);
+    // Pretend the job was started under older rules that could not read this criterion.
+    job.contract.criteria[0] = { ...job.contract.criteria[0], check: { type: 'unknown' } };
+    db.kv.set(`job:${key}`, job);
+    const old = await verifyJob(key, { source: 'recheck' });
+    expect(old.criteria[0].result).toBe('cant_verify');
+    const fresh = await verifyJob(key, { source: 'recheck', currentRules: true });
+    expect(fresh.criteria[0].result).not.toBe('cant_verify');
+  });
+});

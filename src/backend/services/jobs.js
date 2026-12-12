@@ -7,7 +7,7 @@
 import { jira } from './jira.js';
 import { store } from './store.js';
 import { loadIssueState, snapshotOf, descriptionAuthorsSince } from './issueState.js';
-import { readContract, needsDevInfo } from '../core/contract.js';
+import { readContract, needsDevInfo, inferCheck } from '../core/contract.js';
 import { evaluateCriteria } from '../core/checks.js';
 import { parseClaim, isCompletionClaim } from '../core/claim.js';
 import { findDamage, findAdditions } from '../core/damage.js';
@@ -110,11 +110,17 @@ async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
 }
 
 /** Checks the agent's claim against the ticket and saves a new receipt. */
-export async function verifyJob(issueKey, { claimText, source } = {}) {
+export async function verifyJob(issueKey, { claimText, source, currentRules = false } = {}) {
   const job = await store.getJob(issueKey);
   if (!job) return null;
   const previous = await store.getReceipt(issueKey);
-  const receipt = await evaluateJob(issueKey, job, { claimText, previousClaim: previous?.claim });
+  let previousClaim = previous?.claim;
+  if (currentRules) {
+    // Same criteria (same wording and ids), read again with today's rules.
+    job.contract = { ...job.contract, criteria: job.contract.criteria.map((c) => ({ ...c, check: (c.raw || c.text) ? inferCheck(c.raw || c.text) : c.check })) };
+    if (previousClaim?.text) previousClaim = { ...parseClaim(previousClaim.text, job.contract.criteria), source: previousClaim.source };
+  }
+  const receipt = await evaluateJob(issueKey, job, { claimText, previousClaim });
   if (receipt.claim && claimText !== undefined) receipt.claim.source = source === 'session-end' ? 'session' : 'agent';
   receipt.source = source || 'check';
   await store.saveReceipt(receipt);

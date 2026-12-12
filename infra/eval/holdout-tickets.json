@@ -1,0 +1,143 @@
+[
+ {
+  "author": "grok",
+  "summary": "Draft post-incident write-up for Dec 10 payments API latency spike",
+  "description": "Last Thursday we saw sustained high latency on the payments API between 18:40 and 20:15 UTC. Customer support already has the list of affected merchants. SRE has the logs and the Datadog dashboard link in the comments. Can you turn the raw notes into a clean incident summary that we can paste into the weekly eng report and also send to CS?",
+  "criteria": [
+   "Clear timeline of detection, escalation, mitigation, and recovery",
+   "Quantified impact (duration, error rate, approx merchants affected)",
+   "Root cause stated in plain language",
+   "List of immediate fixes already applied plus any follow-up work",
+   "Short \u201cwhat we will do differently\u201d section"
+  ]
+ },
+ {
+  "author": "grok",
+  "summary": "Compare LaunchDarkly vs Unleash for feature-flagging replacement",
+  "description": "Our current feature-flag setup is showing its age and the contract renews in Q2. Product and platform want a side-by-side look at LaunchDarkly and Unleash (self-hosted option). I dropped the two pricing pages and our current usage numbers in the attachments. Need a neutral comparison that the architecture review board can read in under ten minutes.",
+  "criteria": [
+   "Table or bullet comparison covering pricing model, SDKs we care about, targeting rules, audit logs, and self-hosting option",
+   "Pros and cons for each tool in our specific context (multi-region, 40+ services)",
+   "Rough annual cost estimate based on the usage numbers provided",
+   "Clear recommendation with the top two reasons",
+   "Any open questions we still need answered from the vendors"
+  ]
+ },
+ {
+  "author": "grok",
+  "summary": "Produce release-readiness checklist for the new billing microservice",
+  "description": "The billing rewrite is scheduled to go to production in the second half of January. We keep forgetting the same non-code items (runbooks, dashboards, feature flags, support macros, etc.). Can you turn the scattered notes from the last three release reviews into a reusable checklist that lives in this ticket and can be copied into future service launches?",
+  "criteria": [
+   "Checklist grouped by phase (pre-merge, pre-prod, post-deploy, first 48 hours)",
+   "Each item is actionable and owned by a role (dev, SRE, support, product)",
+   "Includes the usual observability, rollback, and communication steps we always miss",
+   "Short note at the top explaining how teams should use the list",
+   "Space at the bottom for the specific service name and target date so it can be filled in per release"
+  ]
+ },
+ {
+  "author": "mistral",
+  "summary": "Post-incident write-up for last Tuesday's API outage",
+  "description": "The payments API was down for about 45 minutes during peak hours on Dec 8 and we still only have a Slack thread to show for it. Please put together a proper incident write-up directly in this ticket: timeline of what happened, root cause, customer impact (estimate from the support tickets referenced in the comments), and what we're doing to stop it recurring. I've attached the raw alert log to get you started. Keep it factual; the leadership review is Thursday.",
+  "criteria": [
+   "Description contains a timeline with timestamps from detection to full recovery.",
+   "Root cause is stated plainly in one or two sentences, not buried in prose.",
+   "Customer impact section includes an estimated number of affected transactions or users.",
+   "At least three concrete follow-up actions listed, each with an owner and due date in the description.",
+   "Labels updated to include \"incident\" and \"payments-api\", priority raised to High, and status moved to \"In Progress\" so people know it's being worked."
+  ]
+ },
+ {
+  "author": "mistral",
+  "summary": "Migration runbook and cutover checklist for moving staging to the new database cluster",
+  "description": "We're cutting staging over to the new Postgres cluster sometime next sprint and the plan currently lives in three different Slack threads and half my memory. Draft the full runbook as the ticket description: pre-migration checks, the step-by-step cutover sequence, rollback steps if anything goes sideways, and post-migration validation. Add labels so SRE can filter for it, and link this ticket to the epic so it shows up in the review. The vendor's migration guide PDF is attached for reference.",
+  "criteria": [
+   "Description contains a numbered cutover sequence with each step assigned to a role (DBA, SRE, app team).",
+   "A rollback section exists that can be executed in under 15 minutes and states its trigger condition.",
+   "Pre-migration checklist covers backups, disk space, connection string updates, and app config.",
+   "Ticket is linked to epic MIG-241 and carries the \"staging\" and \"runbook\" labels.",
+   "Post-migration validation steps include at least one query or health endpoint per service that depends on the database."
+  ]
+ },
+ {
+  "author": "mistral",
+  "summary": "Vendor comparison summary for the three SSO providers we evaluated",
+  "description": "Leadership asked us to pick an SSO provider by end of month and the demos are done, but the decision notes are scattered across two calls and a spreadsheet nobody can find. Write a vendor comparison directly into this ticket covering the three providers (Okta, Entra ID, and the smaller one, Auth0) with pricing per seat at our headcount, SCIM support, migration effort, and the risks each one carries. End with a clear recommendation and the reasoning, since this ticket will be pasted into the budget deck. Update the labels to \"vendor-eval\" and \"sso\" and set priority to High since the deadline is real.",
+  "criteria": [
+   "Description includes a per-vendor pricing estimate based on our current headcount of 210, with the source noted.",
+   "Each vendor section covers SCIM provisioning, SAML/OIDC support, and migration effort in consistent format so they're easy to compare side by side.",
+   "A recommendation section states a single preferred vendor with at least two supporting reasons and one acknowledged tradeoff.",
+   "Priority is set to High and labels include \"vendor-eval\" and \"sso\".",
+   "Comments added tagging the security lead and finance contact asking them to confirm the assumptions before Friday."
+  ]
+ },
+ {
+  "author": "qwen",
+  "summary": "Post-mortem write-up for December 10th API Gateway latency spike",
+  "description": "Hey AI, we need a formal post-mortem drafted directly in this ticket's description for the latency spike we saw on Dec 10th. The database connection pool exhausted due to a missing timeout config in the new billing service deployment, causing a 45-minute outage for checkout. Please structure it with Timeline, Root Cause, Impact, and Action Items sections based on the incident channel notes I will paste in the comments. Make sure the tone is blameless and focused on systemic improvements.",
+  "criteria": [
+   "Description is updated with clear, well-formatted sections for Timeline, Root Cause, Impact, and Action Items.",
+   "Action items include at least one preventive measure and one detection improvement, with placeholder assignees and target dates.",
+   "Labels are updated to include postmortem, incident, and api-gateway.",
+   "A comment is added to the ticket summarizing the top 3 takeaways for the engineering all-hands meeting."
+  ]
+ },
+ {
+  "author": "qwen",
+  "summary": "Vendor comparison matrix for new employee onboarding software",
+  "description": "We need to decide between Rippling, Gusto, and BambooHR for our 2027 onboarding rollout. Can you generate a comparison matrix directly in this ticket's description? Focus on pricing tiers for roughly 150 employees, integration capabilities with our existing Slack and Google Workspace setup, and estimated time-to-value. Keep it concise and structured so leadership can read and digest it in under three minutes.",
+  "criteria": [
+   "Description contains a clear comparison matrix or structured list covering Pricing, Integrations, and Time-to-Value for all three vendors.",
+   "A final \"Recommendation\" section is added at the bottom of the description highlighting the best fit based on the stated criteria.",
+   "Priority is set to High and labels are updated to include vendor-evaluation, hr-tech, and 2027-planning.",
+   "Ticket status is transitioned to \"In Review\"."
+  ]
+ },
+ {
+  "author": "qwen",
+  "summary": "Q4 Security Compliance Checklist for SOC 2 Type II audit prep",
+  "description": "Following yesterday's security sync, we need an actionable checklist drafted in this ticket to track our SOC 2 Type II prep before the external auditors arrive in January. Please create a comprehensive checklist covering access reviews, vendor risk assessments, and incident response runbook updates. We will use this ticket's description as the living document and track completion via comments and status updates.",
+  "criteria": [
+   "Description is formatted as a markdown checklist with distinct categories for Access Control, Vendor Management, and Incident Response.",
+   "At least 8 to 10 specific, actionable checklist items are included across the categories.",
+   "Labels are updated to include security, compliance, soc2, and q4-2026.",
+   "A comment is added tagging the security team with a prompt to review and validate the initial checklist items."
+  ]
+ },
+ {
+  "author": "glm",
+  "summary": "Turn the checkout outage comment thread into a proper incident write-up",
+  "description": "We had a 47-minute checkout outage last Thursday night and the whole response is buried in sixty-odd comments from five different people, plus a raw timeline someone pasted in from Slack. I need it all consolidated into a clean incident write-up in this ticket's description so we can share it with customer success and bring it to the next ops review. Priya's comment from around 11pm has the impact numbers. Please don't invent anything \u2014 if two comments contradict each other, flag it rather than picking one.",
+  "criteria": [
+   "The description follows our incident template: summary, impact, timeline, root cause, what went well / what went badly, and action items.",
+   "Every claim traces back to a specific comment or attachment already on this ticket \u2014 nothing from outside.",
+   "The action items link out to the follow-up tickets Dan and Sam opened, grouped at the bottom under a \"Next steps\" heading.",
+   "Anything where two comments disagree gets called out in a comment for me, not quietly resolved one way.",
+   "Once it reads clean, add the incident-review label and move the status to In Review."
+  ]
+ },
+ {
+  "author": "glm",
+  "summary": "Build the data team's new-hire onboarding checklist into this ticket",
+  "description": "New analysts keep getting a different onboarding depending on who happens to be around, and HR has started asking us about it. I want this ticket to become the single source of truth for what a new data analyst does on day 1, in week 1, and by the end of month 1. I've brain-dumped everything I could remember into the comments, but some of it is probably stale and I honestly don't know which parts. Where you're unsure, leave it as a question rather than guessing.",
+  "criteria": [
+   "The checklist is split into Day 1, Week 1, and Month 1 sections, with each item written so it can actually be ticked off.",
+   "Every item names an owner \u2014 a specific person, a team, or the new hire. No \"ask around\" items.",
+   "Anything from the comments that might be stale goes in a NEEDS CONFIRMATION comment rather than being quietly folded in.",
+   "There's a short \"who to ask about what\" table at the bottom.",
+   "Add the onboarding and data-team labels, and set the status to In Review so I can sanity-check it before we call it done."
+  ]
+ },
+ {
+  "author": "glm",
+  "summary": "Turn the three SSO vendor quotes into a comparison the steering committee can read",
+  "description": "We're deciding between Okta, Ping, and OneLogin for the SSO renewal, and the material is a mess: three vendor PDFs attached to this ticket plus a long email thread Marco pasted into a comment on Tuesday. Finance needs something they can take to the steering committee on the 14th, and it has to live somewhere more durable than Slack. Build the comparison into this ticket's description. Pricing, contract length, migration effort, and anything that turns out to cost extra are what the committee will grill us on.",
+  "criteria": [
+   "A comparison table in the description with one row per vendor, covering price, contract length, migration effort, and notable extras.",
+   "Every number in the table says which attachment or comment it came from, so we can defend it in the meeting.",
+   "A short \"still open\" section listing what we don't know yet \u2014 start with the per-user tier question Finance raised in the thread.",
+   "No recommendation anywhere \u2014 that's the committee's call, we're just giving them the facts.",
+   "Set priority to High (the committee meets on the 14th), add labels for the three vendor names, and move the status to In Review when it's ready."
+  ]
+ }
+]
