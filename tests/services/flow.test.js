@@ -13,9 +13,23 @@ const db = { kv: new Map(), issues: new Map(), seq: 1, comments: [] };
 
 vi.mock('@forge/kvs', () => ({
   kvs: {
-    get: async (k) => (db.kv.has(k) ? structuredClone(db.kv.get(k)) : undefined),
+    get: async (k) => {
+      if (db.failReads) throw new Error('storage unavailable');
+      return db.kv.has(k) ? structuredClone(db.kv.get(k)) : undefined;
+    },
     set: async (k, v) => { db.kv.set(k, structuredClone(v)); },
+    delete: async (k) => { db.kv.delete(k); },
+    query: () => {
+      const q = { prefix: '', where(_p, c) { q.prefix = c.prefix; return q; }, limit() { return q; }, cursor() { return q; },
+        getMany: async () => ({ results: [...db.kv.entries()].filter(([k]) => k.startsWith(q.prefix)).map(([key, value]) => ({ key, value: structuredClone(value) })) }) };
+      return q;
+    },
   },
+  WhereConditions: { beginsWith: (prefix) => ({ prefix }) },
+}));
+
+vi.mock('@forge/api', () => ({
+  privacy: { reportPersonalData: async (batch) => (db.closedAccounts || []).filter((id) => batch.some((b) => b.accountId === id)).map((accountId) => ({ accountId, status: 'closed' })) },
 }));
 
 vi.mock('../../src/backend/services/jira.js', () => {
@@ -57,6 +71,7 @@ vi.mock('../../src/backend/services/jira.js', () => {
       getCreateMeta: async () => ({ issueTypes: [{ id: '10001', name: 'Task', subtask: false }] }),
       searchProjects: async () => ({ values: [{ key: 'KAN', name: 'Kanban' }] }),
       userCanEdit: async () => true,
+      userCanView: async (key) => !db.hidden?.has(key),
       userIsAdmin: async () => true,
     },
   };
@@ -83,11 +98,14 @@ function newIssue(fields) {
 
 const { createDemoTickets } = await import('../../src/backend/services/setup.js');
 const { runTestAgent } = await import('../../src/backend/services/testAgent.js');
-const { restoreDamage, sendBackToAgent } = await import('../../src/backend/services/jobs.js');
+const { restoreDamage, sendBackToAgent, overrideGate, verifyJob } = await import('../../src/backend/services/jobs.js');
 const { runTestAgentFix } = await import('../../src/backend/services/testAgent.js');
 const { validateDone } = await import('../../src/backend/handlers/validator.js');
 const { onAssigned, onCommented, onUpdated } = await import('../../src/backend/handlers/triggers.js');
 const { verifyWork, getReceipt } = await import('../../src/backend/handlers/rovoActions.js');
+const { contextStatus, privacyReport } = await import('../../src/backend/handlers/platform.js');
+const { store } = await import('../../src/backend/services/store.js');
+const { buildReport } = await import('../../src/backend/core/report.js');
 
 beforeEach(() => {
   db.kv.clear();
@@ -95,6 +113,9 @@ beforeEach(() => {
   db.comments = [];
   db.seq = 1;
   db.actor = APP_ID;
+  db.failReads = false;
+  db.hidden = null;
+  db.closedAccounts = null;
 });
 
 describe('one-click setup', () => {
@@ -135,6 +156,24 @@ describe('test agent journey', () => {
 
     expect((await validateDone({ issue: { key } })).result).toBe(true);
     expect(await getReceipt({ issueKey: key })).toMatch(/verified \(3 of 3/);
+
+    // A person edits the labels afterwards: the "Verified" no longer describes the ticket.
+    db.actor = PERSON_ID;
+    await onUpdated({ issue: { key }, atlassianId: PERSON_ID, changelog: { items: [{ field: 'labels' }] } });
+    const gate = await validateDone({ issue: { key } });
+    expect(gate.result).toBe(false);
+    expect(gate.errorMessage).toMatch(/changed after it was verified/);
+    await verifyJob(key, { source: 'manual' });
+    expect((await validateDone({ issue: { key } })).result).toBe(true);
+  });
+
+  it('blocks Done when Witness cannot read its own records (fails closed)', async () => {
+    const [first] = await createDemoTickets('KAN');
+    await runTestAgent(first.key);
+    db.failReads = true;
+    const gate = await validateDone({ issue: { key: first.key } });
+    expect(gate.result).toBe(false);
+    expect(gate.errorMessage).toMatch(/blocked to be safe/);
   });
 
   it('marks unverifiable criteria for a person instead of guessing', async () => {
@@ -146,7 +185,13 @@ describe('test agent journey', () => {
     expect(r1.counts.cantVerify).toBe(1);
     expect(r1.coverage).toBe('Checked automatically: 3 of 4, 1 needs a person.');
     expect(r2.verdict).toBe('needs_review');
+    // A criterion nobody could check blocks Done until a person confirms it.
+    const blocked = await validateDone({ issue: { key: created[1].key } });
+    expect(blocked.result).toBe(false);
+    expect(blocked.errorMessage).toMatch(/needs a person to confirm/);
+    await overrideGate(created[1].key, 'Read the root cause; support can follow it.', PERSON_ID);
     expect((await validateDone({ issue: { key: created[1].key } })).result).toBe(true);
+    expect(db.comments.at(-1).body.content[0].content.map((n) => n.text || '').join('')).toMatch(/confirmed the criteria/);
   });
 });
 
@@ -239,6 +284,14 @@ describe('real agent via Jira events', () => {
     receipt = db.kv.get(`receipt:${key}`);
     expect(receipt.claim.text).toMatch(/work is now done/);
     expect(receipt.verdict).toBe('failed');
+
+    // Rovo agents ignore the app's mentions, so Witness asks a person to send it back.
+    const note = db.comments.at(-1);
+    expect(note.asUser).toBeFalsy();
+    expect(JSON.stringify(note.body)).toContain('Send back to agent');
+    expect(JSON.stringify(note.body)).not.toContain(AGENT_ID);
+    expect(db.kv.get(`job:${key}`).attempt).toBe(1);
+    expect(db.kv.get(`job:${key}`).status).toBe('checked');
   });
 
   it('send back from the panel is posted as the person, and the resumed session continues the same check', async () => {
@@ -294,11 +347,76 @@ describe('real agent via Jira events', () => {
 });
 
 describe('Rovo "check my work"', () => {
-  it('starts a job on demand and returns a plain-text receipt', async () => {
+  it('returns a plain-text receipt and changes nothing (read-only, same answer twice)', async () => {
     const created = await createDemoTickets('KAN');
-    const text = await verifyWork({ issueKey: created[2].key.toLowerCase(), agentName: 'Rovo Dev' }, { accountId: PERSON_ID });
+    const key = created[2].key;
+    const before = new Map(db.kv);
+    const text = await verifyWork({ issueKey: key.toLowerCase(), agentName: 'Rovo Dev' }, { accountId: PERSON_ID });
     expect(text).toMatch(/NOT verified/);
     expect(text).toMatch(/Do not report this ticket as done/);
+    expect(text).toMatch(/changed nothing/);
+    expect(await verifyWork({ issueKey: key }, {})).toBe(text);
+    expect([...db.kv.keys()]).toEqual([...before.keys()]);
+    expect(db.kv.get(`job:${key}`)).toBeUndefined();
     expect(demoTickets()).toHaveLength(3);
+  });
+
+  it('refuses tickets the caller cannot see', async () => {
+    const [first] = await createDemoTickets('KAN');
+    db.hidden = new Set([first.key]);
+    expect(await verifyWork({ issueKey: first.key }, {})).toMatch(/don't have permission/);
+    expect(await getReceipt({ issueKey: first.key }, {})).toMatch(/don't have permission/);
+    db.hidden = null;
+  });
+});
+
+describe('project page, badge and privacy', () => {
+  it('reports agent work per project from the latest receipts', async () => {
+    const created = await createDemoTickets('KAN');
+    db.actor = APP_ID;
+    await runTestAgent(created[0].key);
+    await sendBackToAgent(created[0].key, { runTestAgentFix });
+    await runTestAgent(created[2].key);
+    const report = buildReport(await store.listReceipts('KAN'));
+    expect(report.totals.tickets).toBe(2);
+    expect(report.totals.sentBack).toBe(1);
+    expect(report.totals.falseClaims).toBeGreaterThan(0);
+    expect(report.tickets.map((t) => t.issueKey).sort()).toEqual([created[0].key, created[2].key].sort());
+    expect(report.agents).toHaveLength(1);
+    expect(report.headline).toMatch(/checked agent work on 2 tickets/);
+    expect(buildReport(await store.listReceipts('OTHER')).headline).toMatch(/No agent work/);
+  });
+
+  it('shows a badge with the verdict on the ticket', async () => {
+    const [first] = await createDemoTickets('KAN');
+    expect(await contextStatus({ extension: { issue: { key: first.key } } })).toEqual({});
+    db.actor = APP_ID;
+    await runTestAgent(first.key);
+    const { status } = await contextStatus({ extension: { issue: { key: first.key } } });
+    expect(status.type).toBe('lozenge');
+    expect(status.value).toEqual({ label: 'Not verified 2/3', type: 'removed' });
+    expect(await contextStatus({})).toEqual({});
+  });
+
+  it('clears track records but keeps receipts', async () => {
+    const [first] = await createDemoTickets('KAN');
+    db.actor = APP_ID;
+    await runTestAgent(first.key);
+    expect([...db.kv.keys()].some((k) => k.startsWith('tally:'))).toBe(true);
+    expect(await store.resetTallies()).toBeGreaterThan(0);
+    expect([...db.kv.keys()].some((k) => k.startsWith('tally:'))).toBe(false);
+    expect(db.kv.get(`receipt:${first.key}`)).toBeDefined();
+  });
+
+  it('reports stored accounts and removes a closed account everywhere', async () => {
+    const [first] = await createDemoTickets('KAN');
+    await onAssigned({ issue: { key: first.key }, changelog: { items: [{ field: 'assignee', to: AGENT_ID }] } });
+    expect(Object.keys(await store.getAccounts())).toContain(AGENT_ID);
+    await verifyJob(first.key);
+    db.closedAccounts = [AGENT_ID];
+    const result = await privacyReport();
+    expect(result.closed).toBe(1);
+    expect(JSON.stringify([...db.kv.values()])).not.toContain(AGENT_ID);
+    expect(Object.keys(await store.getAccounts())).not.toContain(AGENT_ID);
   });
 });

@@ -1,47 +1,43 @@
 /**
  * Rovo actions (also exposed to outside agents through the MCP server).
- *   verify-work            an agent asks "check my work" before saying done
- *   get-receipt            read the latest receipt for a ticket
+ *   verify-work            an agent asks "check my work" before saying done (read-only)
+ *   get-receipt            read the latest saved receipt for a ticket (read-only)
  *   test-agent-submit-work the built-in test agent does its (imperfect) work
  */
-import { store } from '../services/store.js';
-import { startJob, verifyJob, getReceiptWithTally } from '../services/jobs.js';
+import { jira } from '../services/jira.js';
+import { checkWork, getReceiptWithTally } from '../services/jobs.js';
 import { runTestAgent } from '../services/testAgent.js';
 import { receiptSummary } from '../core/summary.js';
-import { IDENTITY } from '../core/receipt.js';
 
 function issueKeyFrom(payload = {}, context = {}) {
   const raw = payload.issueKey || payload.context?.jira?.issueKey || context?.jira?.issueKey;
   return raw ? String(raw).trim().toUpperCase() : null;
 }
 
-function accountFrom(payload = {}, context = {}) {
-  return payload.context?.accountId || context?.accountId || payload.accountId || null;
+/** Only answer about tickets the caller can see. Fails closed. */
+async function callerCanSee(issueKey) {
+  try {
+    return await jira.userCanView(issueKey);
+  } catch (error) {
+    console.warn(`[witness] permission check failed for ${issueKey}: ${error.message}`);
+    return false;
+  }
 }
+
+const NO_ACCESS = (key) => `I can't check ${key}: either it doesn't exist or you don't have permission to see it.`;
 
 export async function verifyWork(payload, context) {
   const issueKey = issueKeyFrom(payload, context);
   if (!issueKey) return 'Tell me which ticket to check, for example "check my work on KAN-12".';
-
-  let job = await store.getJob(issueKey);
-  if (!job || job.status === 'verified') {
-    const accountId = accountFrom(payload, context);
-    job = await startJob(
-      issueKey,
-      { id: accountId || 'rovo', name: payload.agentName || 'Rovo agent', kind: 'person-invoked' },
-      {
-        identity: IDENTITY.AS_PERSON,
-        note: 'Witness started watching when the check was requested, so earlier changes were not observed.',
-      },
-    );
-  }
-  const receipt = await verifyJob(issueKey, { claimText: payload.summary || 'Done', source: 'rovo-check' });
+  if (!(await callerCanSee(issueKey))) return NO_ACCESS(issueKey);
+  const receipt = await checkWork(issueKey, { claimText: payload.summary, agentName: payload.agentName });
   return receiptSummary(receipt);
 }
 
 export async function getReceipt(payload, context) {
   const issueKey = issueKeyFrom(payload, context);
   if (!issueKey) return 'Tell me which ticket, for example "show the Witness receipt for KAN-12".';
+  if (!(await callerCanSee(issueKey))) return NO_ACCESS(issueKey);
   return receiptSummary(await getReceiptWithTally(issueKey));
 }
 

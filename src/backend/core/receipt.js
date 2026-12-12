@@ -30,6 +30,7 @@ export function buildReceipt({ job, results, damage, claim, checkedAt }) {
     ...r,
     claimed: claim ? claim.claimedIds.includes(r.id) : false,
     falseClaim: Boolean(claim?.claimedIds.includes(r.id) && r.result === RESULT.NOT_DONE),
+    admitted: Boolean(claim?.admittedIds?.includes(r.id)),
   }));
   return {
     version: 1,
@@ -57,18 +58,51 @@ export function verdictFor(counts) {
   return VERDICT.VERIFIED;
 }
 
-/** Decision for the "Done" gate (workflow validator). */
+/**
+ * Decision for the "Done" gate (workflow validator).
+ * Tickets no agent has worked on pass as normal. Once an agent has worked on a
+ * ticket, Done needs a current "Verified" receipt or a person's recorded
+ * decision. Anything else (still working, failed, needs a person, changed
+ * since it was verified) is blocked with the reason.
+ */
 export function gateDecision(receipt) {
   if (!receipt) return { allow: true, message: null };
   if (receipt.override) return { allow: true, message: null };
-  if (receipt.verdict !== VERDICT.FAILED) return { allow: true, message: null };
-  const parts = [];
-  if (receipt.counts.notDone) parts.push(`${receipt.counts.notDone} acceptance ${receipt.counts.notDone > 1 ? 'criteria' : 'criterion'} not done`);
-  if (receipt.counts.damage) parts.push(`${receipt.counts.damage} damaged item${receipt.counts.damage > 1 ? 's' : ''} not restored`);
-  return {
-    allow: false,
-    message: `Witness: the agent's work is not verified (${parts.join(', ')}). Open the Witness receipt on this ticket to fix it or record an override.`,
-  };
+  const open = 'Open the Witness panel on this ticket';
+  if (receipt.stale) {
+    return { allow: false, message: `Witness: the ticket changed after it was verified (${(receipt.stale.fields || []).join(', ') || 'edited'}). ${open} and click Re-check.` };
+  }
+  switch (receipt.verdict) {
+    case VERDICT.VERIFIED:
+    case VERDICT.NO_CONTRACT:
+      return { allow: true, message: null };
+    case 'working':
+      return { allow: false, message: `Witness: the agent's work has not been checked yet. ${open} and click Re-check.` };
+    case VERDICT.NEEDS_REVIEW: {
+      const n = receipt.counts.cantVerify;
+      return { allow: false, message: `Witness: ${n} acceptance ${n > 1 ? 'criteria need' : 'criterion needs'} a person to confirm. ${open} and confirm the work to allow Done.` };
+    }
+    default: {
+      const parts = [];
+      if (receipt.counts.notDone) parts.push(`${receipt.counts.notDone} acceptance ${receipt.counts.notDone > 1 ? 'criteria' : 'criterion'} not done`);
+      if (receipt.counts.damage) parts.push(`${receipt.counts.damage} damaged item${receipt.counts.damage > 1 ? 's' : ''} not restored`);
+      return { allow: false, message: `Witness: the agent's work is not verified (${parts.join(', ')}). ${open} to fix it or record an override.` };
+    }
+  }
+}
+
+/** Message when the gate can't read its own records: block rather than let unchecked work through. */
+export const GATE_ERROR_MESSAGE = 'Witness could not read its check for this ticket, so Done is blocked to be safe. Try again in a minute. If it keeps happening, a Jira admin can remove the Witness rule from this transition.';
+
+/** Ticket fields whose change makes an earlier "Verified" out of date. */
+export const WATCHED_FIELDS = ['description', 'labels', 'priority', 'attachment', 'Attachment', 'Link', 'issuelinks', 'RemoteIssueLink'];
+
+/** Marks a verified receipt as out of date when a watched field changed. Returns the receipt or null. */
+export function markStale(receipt, changedFields, at) {
+  if (!receipt || receipt.verdict !== VERDICT.VERIFIED || receipt.override) return null;
+  const fields = [...new Set(changedFields.filter((f) => WATCHED_FIELDS.includes(f)).map((f) => f.toLowerCase()))];
+  if (!fields.length) return null;
+  return { ...receipt, stale: { at, fields } };
 }
 
 /**

@@ -24,6 +24,10 @@ export function assessContract(contract) {
       warnings.push({ id: c.id, text: c.text, reason: `"${vague[0]}" can't be measured, so a person has to judge it.` });
     } else if (c.check.type === 'unknown') {
       warnings.push({ id: c.id, text: c.text, reason: 'Witness has no rule for this, so a person has to confirm it.' });
+    } else if (c.check.type === 'attachment' && !c.check.value) {
+      warnings.push({ id: c.id, text: c.text, reason: 'Doesn\'t name the file, so any new attachment counts. Name it, for example "test-report.pdf".' });
+    } else if (c.check.type === 'link') {
+      warnings.push({ id: c.id, text: c.text, reason: 'Any new link counts. Witness shows the link so a person can see it is the right one.' });
     } else if (words.length < 3) {
       warnings.push({ id: c.id, text: c.text, reason: 'Very short. Check it says what you mean.' });
     }

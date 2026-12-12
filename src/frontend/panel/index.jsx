@@ -79,6 +79,7 @@ function Criterion({ item }) {
         </Inline>
         <Text size="small" color="color.text.subtle">{item.evidence}</Text>
         {item.falseClaim && <Text size="small" color="color.text.danger">The agent said this was done.</Text>}
+        {item.admitted && item.result !== 'verified' && <Text size="small" color="color.text.subtle">The agent said it couldn't do this.</Text>}
       </Stack>
     </Box>
   );
@@ -97,7 +98,11 @@ function DamageItem({ item, onRestore, busy }) {
           {busy === 'restore' ? 'Restoring…' : 'Restore'}
         </Button>
       )}
-      {!item.restored && !item.restorable && <Text size="small">This can't be put back automatically.</Text>}
+      {!item.restored && !item.restorable && (
+        <Text size="small">{item.kind === 'attachment_removed'
+          ? 'Jira deletes attachments permanently, so Witness can\'t put this back. Upload the file again.'
+          : 'This can\'t be put back automatically.'}</Text>
+      )}
     </SectionMessage>
   );
 }
@@ -111,6 +116,7 @@ function Receipt({ receipt, gate, busy, run }) {
   const { counts } = receipt;
   const isTest = receipt.agent?.kind === 'test';
   const canSendBack = receipt.verdict === 'failed' && !receipt.override;
+  const needsPerson = receipt.verdict === 'needs_review' && !receipt.override;
   const falseClaims = receipt.criteria.filter((c) => c.falseClaim).length;
 
   return (
@@ -149,9 +155,14 @@ function Receipt({ receipt, gate, busy, run }) {
 
       <CriteriaQuality quality={receipt.quality} compact />
 
-      {!gate.allow && <SectionMessage appearance="error" title="Done is blocked"><Text>{gate.message}</Text></SectionMessage>}
+      {receipt.stale && (
+        <SectionMessage appearance="warning" title="Changed since it was verified">
+          <Text>Someone edited {receipt.stale.fields.join(', ')} after Witness verified this ticket. Click Re-check before moving it to Done.</Text>
+        </SectionMessage>
+      )}
+      {!gate.allow && !receipt.stale && <SectionMessage appearance="error" title="Done is blocked"><Text>{gate.message}</Text></SectionMessage>}
       {receipt.override && (
-        <SectionMessage appearance="information" title="Accepted by a person">
+        <SectionMessage appearance="information" title={receipt.override.kind === 'confirmed' ? 'Confirmed by a person' : 'Accepted by a person'}>
           <Inline space="space.050"><User accountId={receipt.override.by} /><Text>: {receipt.override.reason}</Text></Inline>
         </SectionMessage>
       )}
@@ -163,7 +174,10 @@ function Receipt({ receipt, gate, busy, run }) {
             {busy === 'sendBack' ? 'Sending…' : 'Send back to agent'}
           </Button>
         )}
-        <Button isDisabled={!!busy} onClick={() => run('recheck')}>{busy === 'recheck' ? 'Checking…' : 'Re-check'}</Button>
+        {needsPerson && (
+          <Button appearance="primary" isDisabled={!!busy} onClick={() => setOverriding(!overriding)}>I checked it, allow Done…</Button>
+        )}
+        <Button appearance={receipt.stale ? 'primary' : 'default'} isDisabled={!!busy} onClick={() => run('recheck')}>{busy === 'recheck' ? 'Checking…' : 'Re-check'}</Button>
         <Button appearance="subtle" onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</Button>
       </ButtonGroup>
 
@@ -176,9 +190,15 @@ function Receipt({ receipt, gate, busy, run }) {
 
       {overriding && (
         <Stack space="space.100">
-          <TextArea placeholder="Why is this work acceptable without full verification? This is recorded on the ticket." value={reason} onChange={(e) => setReason(e.target.value)} />
+          <TextArea
+            placeholder={needsPerson
+              ? 'What did you check? This is recorded on the ticket.'
+              : 'Why is this work acceptable without full verification? This is recorded on the ticket.'}
+            defaultValue=""
+            onChange={(e) => setReason(e.target.value)}
+          />
           <Inline space="space.100">
-            <Button appearance="danger" isDisabled={!!busy || reason.trim().length < 5} onClick={() => { run('override', { reason }); setOverriding(false); }}>Record override</Button>
+            <Button appearance="danger" isDisabled={!!busy || reason.trim().length < 5} onClick={() => { run('override', { reason }); setOverriding(false); }}>{needsPerson ? 'Confirm and allow Done' : 'Record override'}</Button>
             <Button appearance="subtle" onClick={() => setOverriding(false)}>Cancel</Button>
           </Inline>
         </Stack>
@@ -207,6 +227,7 @@ function Empty({ contract, quality, busy, run }) {
   return (
     <Stack space="space.200">
       <Text>Witness hasn't seen an AI agent work on this ticket yet. When one does, Witness checks the work here before it can be marked Done.</Text>
+      <Text size="small">Setup, settings and a report of agent work are on the Witness page in this project's navigation.</Text>
       {n > 0
         ? (
           <Stack space="space.100">

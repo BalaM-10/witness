@@ -21,14 +21,18 @@ describe('pull request and build checks', () => {
     expect(needsDevInfo(readContract(doc(['Set priority to High'])))).toBe(false);
   });
 
-  it('verifies a merged pull request and catches an open one', () => {
-    expect(run('pr_merged', { hasPr: true, hasOpenPr: false }).result).toBe(RESULT.VERIFIED);
+  it('verifies a merged pull request and catches an open or declined one', () => {
+    expect(run('pr_merged', { hasPr: true, hasOpenPr: false, hasMergedPr: true }).result).toBe(RESULT.VERIFIED);
+    expect(run('pr_merged', { hasPr: true, hasOpenPr: false, hasMergedPr: false }).evidence).toMatch(/closed without being merged/);
+    expect(run('pr_merged', { hasPr: true, hasOpenPr: false, hasMergedPr: null }).result).toBe(RESULT.CANT_VERIFY);
     expect(run('pr_merged', { hasPr: true, hasOpenPr: true }).evidence).toMatch(/still open/);
     expect(run('pr_merged', { hasPr: false, hasBuilds: true }).result).toBe(RESULT.NOT_DONE);
   });
 
   it('checks builds', () => {
-    expect(run('build_passing', { hasBuilds: true, hasFailingBuild: false }).result).toBe(RESULT.VERIFIED);
+    expect(run('build_passing', { hasBuilds: true, hasFailingBuild: false, hasPassingBuild: true }).result).toBe(RESULT.VERIFIED);
+    expect(run('build_passing', { hasBuilds: true, hasFailingBuild: false, hasPassingBuild: false }).result).toBe(RESULT.NOT_DONE);
+    expect(run('build_passing', { hasBuilds: true, hasFailingBuild: false, hasPassingBuild: null }).result).toBe(RESULT.CANT_VERIFY);
     expect(run('build_passing', { hasBuilds: true, hasFailingBuild: true }).evidence).toMatch(/failing/);
   });
 

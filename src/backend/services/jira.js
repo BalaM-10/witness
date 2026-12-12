@@ -81,6 +81,12 @@ export const jira = {
 
   searchProjects: () => call(asUser(), route`/rest/api/3/project/search?maxResults=50&orderBy=name`),
 
+  /** True when the person calling (in Rovo or through MCP) can see the ticket. */
+  async userCanView(issueKey) {
+    const result = await call(asUser(), route`/rest/api/3/mypermissions?issueKey=${issueKey}&permissions=BROWSE_PROJECTS`);
+    return Boolean(result?.permissions?.BROWSE_PROJECTS?.havePermission);
+  },
+
   async userCanEdit(issueKey) {
     const result = await call(asUser(), route`/rest/api/3/mypermissions?issueKey=${issueKey}&permissions=EDIT_ISSUES`);
     return Boolean(result?.permissions?.EDIT_ISSUES?.havePermission);

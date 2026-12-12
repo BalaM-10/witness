@@ -2,13 +2,13 @@
 
 **Requires:** an Atlassian Cloud site with Jira and Rovo enabled. Nothing else: no outside accounts, keys or services.
 
-Time needed: about 3 minutes. No real AI agent is needed. The built-in test agent behaves like a careless one.
+Time needed: about 3 minutes. No real AI agent is needed: the built-in test agent, Shortcut Sam, follows a fixed script that cuts corners on purpose. A real Rovo agent works too (see the end).
 
 ## Setup (1 minute)
 
 1. Install Witness on your Jira site from the link on the Devpost page.
-2. Go to **Jira settings → Apps → Witness setup**.
-3. Choose any project and press **Create sample tickets**. You get three tickets labelled `witness-demo`.
+2. Open any project and choose **Witness** in the project's navigation (Jira no longer lists app admin pages under Jira settings).
+3. Press **Create sample tickets**. You get three tickets labelled `witness-demo`.
 4. Optional, to see the Done gate: open that project's workflow, select the transition into **Done**, choose **Add rule**, pick **Witness verified work gate**, and save. (Jira only lets a person add workflow rules, so the app can't switch this on for you.)
 
 ## Walkthrough (2 minutes)
@@ -23,12 +23,20 @@ Open **"Release 4.2 readiness: payments service"** and find the **Witness** pane
 | 4 | Press **Send back to agent** | Witness posts the exact list of what's missing. The agent does the rest. The receipt turns **Verified**, 3 of 3. |
 | 5 | Move the ticket to **Done** | Allowed. |
 
-Then open **"Postmortem follow-up: checkout timeouts on Nov 28"** and run the test agent there. One criterion reads *"Make sure the root cause is clear for the support team"*. Witness marks it **Can't verify** and leaves the call to a person instead of guessing. The receipt says *Checked automatically: 3 of 4, 1 needs a person*, and before the agent runs the panel already flags that criterion as vague.
+Then open **"Postmortem follow-up: checkout timeouts on Nov 28"** and run the test agent there. One criterion reads *"Make sure the root cause is clear for the support team"*. Witness marks it **Can't verify** and leaves the call to a person instead of guessing. The receipt says *Checked automatically: 3 of 4, 1 needs a person*, and before the agent runs the panel already flags that criterion as vague. Done stays blocked until you press **I checked it, allow Done** and say what you checked.
+
+To see the "changed after it was verified" guard: on a verified ticket, remove a label, then try Done. It is blocked until you press **Re-check**.
 
 ## With a real agent
 
-Assign a ticket to any AI agent that has its own Jira account (Rovo agents, or a coding agent connected to Jira). Witness takes a snapshot on assignment, checks when the agent comments that it's done or moves the ticket to Done, and sends unfinished work back automatically (you can turn this off in setup).
+Open a sample ticket, choose **Start work** and pick any Rovo agent (for example one you make in Rovo Studio and tell to complete the acceptance criteria). Jira credits the agent's edits to you, so Witness reads Jira's agent-session entries in the ticket history to tell the agent's changes from yours. It checks as the agent works and when it says it's done. If work is missing, Witness adds a comment asking you to press **Send back to agent**: Rovo agents only respond to people, so the message is posted in your name and the agent picks the work up again.
+
+Agents that have their own Jira account are watched from the moment they are assigned, and can be sent back automatically (you can turn this off in setup).
 
 Optional: add a status called **Verify** (or use **In Review**) before Done. When a ticket enters it, Witness checks the work automatically, whoever moved it.
 
-In Rovo chat, ask the **Witness** agent *"check the work on this ticket"*.
+In Rovo chat, ask the **Witness** agent *"check the work on this ticket"*. That check is read-only: it reports, and saves nothing.
+
+## The project report
+
+Back on the project's **Witness** page, the report shows every ticket an agent worked on: how many were right the first time, how many were sent back, false claims caught and unwanted changes found, broken down by agent.

@@ -30,7 +30,7 @@ Witness does not sell, share, or send any data to anyone. Data is visible only i
 
 ## Retention and deletion
 
-Data is kept while Witness is installed on your site. When an admin uninstalls Witness, Atlassian removes the app's stored data under its platform policies. To ask for specific data to be deleted sooner, contact the developer below.
+Data is kept while Witness is installed on your site. Once a week Witness reports the account IDs it stores to Atlassian's personal data reporting service. When Atlassian says an account has been closed, Witness removes that account ID from everything it stores. When an admin uninstalls Witness, Atlassian removes the app's stored data under its platform policies. To ask for specific data to be deleted sooner, contact the developer below.
 
 ## Contact
 

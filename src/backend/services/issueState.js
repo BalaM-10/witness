@@ -3,6 +3,7 @@
  */
 import { jira } from './jira.js';
 import { normalizeDoc, docText, headingTexts, linkUrls } from '../core/adf.js';
+import { textOutsideCriteria } from '../core/contract.js';
 
 export async function loadIssueState(issueKey, { dev = false } = {}) {
   const [issue, remoteLinks, devInfo] = await Promise.all([
@@ -13,21 +14,27 @@ export async function loadIssueState(issueKey, { dev = false } = {}) {
   return { issue, state: { ...toState(issue, remoteLinks || []), dev: devInfo } };
 }
 
-/** Pull request and build status from Jira's development panel; null when unavailable. */
+/**
+ * Pull request and build status from Jira's development panel; null when unavailable.
+ * The merged and passing questions answer null when this Jira site can't answer
+ * them, so the check says "a person should check" instead of guessing.
+ */
 async function loadDevInfo(issueKey) {
-  try {
-    const [hasPr, hasOpenPr, hasBuilds, hasFailingBuild] = await Promise.all([
-      jira.issueMatches(issueKey, 'development[pullrequests].all > 0'),
-      jira.issueMatches(issueKey, 'development[pullrequests].open > 0'),
-      jira.issueMatches(issueKey, 'development[builds].all > 0'),
-      jira.issueMatches(issueKey, 'development[builds].failing > 0'),
-    ]);
-    if (!hasPr && !hasBuilds) return null;
-    return { hasPr, hasOpenPr, hasBuilds, hasFailingBuild };
-  } catch (error) {
-    console.warn('[witness] development info unavailable', error.message);
+  const ask = (clause) => jira.issueMatches(issueKey, clause).catch((error) => {
+    console.warn(`[witness] ${clause} unavailable: ${error.message}`);
     return null;
-  }
+  });
+  const [hasPr, hasOpenPr, hasMergedPr, hasBuilds, hasFailingBuild, hasPassingBuild] = await Promise.all([
+    ask('development[pullrequests].all > 0'),
+    ask('development[pullrequests].open > 0'),
+    ask('development[pullrequests].merged > 0'),
+    ask('development[builds].all > 0'),
+    ask('development[builds].failing > 0'),
+    ask('development[builds].passing > 0'),
+  ]);
+  if (hasPr === null && hasBuilds === null) return null;
+  if (!hasPr && !hasBuilds) return null;
+  return { hasPr, hasOpenPr, hasMergedPr, hasBuilds, hasFailingBuild, hasPassingBuild };
 }
 
 export function toState(issue, remoteLinks = []) {
@@ -36,6 +43,7 @@ export function toState(issue, remoteLinks = []) {
   return {
     description,
     descriptionText: docText(description),
+    bodyText: textOutsideCriteria(description),
     headings: headingTexts(description),
     descriptionLinks: linkUrls(description),
     labels: f.labels || [],
@@ -44,6 +52,10 @@ export function toState(issue, remoteLinks = []) {
     statusCategory: f.status?.statusCategory?.key || null,
     attachments: (f.attachment || []).map((a) => ({ id: a.id, filename: a.filename })),
     linkCount: (f.issuelinks || []).length + remoteLinks.length,
+    links: [
+      ...(f.issuelinks || []).map((l) => (l.outwardIssue || l.inwardIssue)?.key).filter(Boolean),
+      ...remoteLinks.map((r) => r.object?.url).filter(Boolean),
+    ],
     comments: (f.comment?.comments || []).map((c) => ({
       id: c.id,
       authorId: c.author?.accountId,
@@ -61,6 +73,7 @@ export function snapshotOf(state) {
   return {
     description: state.description,
     descriptionText: state.descriptionText,
+    bodyText: state.bodyText,
     headings: state.headings,
     descriptionLinks: state.descriptionLinks || [],
     labels: state.labels,
@@ -68,6 +81,7 @@ export function snapshotOf(state) {
     status: state.status,
     attachments: state.attachments,
     linkCount: state.linkCount,
+    links: state.links || [],
     comments: [],
   };
 }

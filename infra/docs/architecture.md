@@ -3,12 +3,20 @@
 ## Flow
 
 ```
-agent assigned ──► onAssigned ──► startJob: snapshot + contract (acceptance criteria)
+ticket created / edited by a person ─► baseline ("before" picture)
+
+Start work (Rovo agent session) ─┐
+agent with own account assigned ─┴► startJob: snapshot + contract (acceptance criteria)
                                         │
-agent comments "done" ─► onCommented ─► verifyJob ──► receipt ──► issue panel
-agent moves to Done ──► onUpdated ───┘      │
-Rovo "check my work" ─► verifyWork ──┘      ├─ failed + auto-correct ─► sendBackToAgent (comment @agent)
-                                            └─ workflow validator reads receipt ─► allow / block Done
+agent edits in session ─► onUpdated ───┐│
+agent comments "done" ─► onCommented ──┼┴► verifyJob ──► receipt ──► issue panel
+ticket enters Verify status ───────────┘        │
+                                                ├─ failed, own-account agent ─► sendBackToAgent (app comment @agent)
+                                                ├─ failed, Rovo session ─► comment asking a person to press Send back
+                                                └─ workflow validator reads receipt ─► allow / block Done
+
+person edits a verified ticket ─► receipt marked out of date ─► Done blocked until Re-check
+Rovo / MCP "verify-work" ─► checkWork (same rules, saves nothing) ─► plain-text receipt
 ```
 
 ## Layers
@@ -24,23 +32,36 @@ Rovo "check my work" ─► verifyWork ──┘      ├─ failed + auto-corre
 ## Engine
 
 - **contract.js** finds the acceptance criteria and works out a deterministic check for each one.
-- **checks.js** compares the snapshot to the current ticket and returns *verified*, *not done*, or *can't verify*, with evidence.
-- **damage.js** diffs the description block by block and lists overwritten or removed blocks, plus deleted labels and attachments. Changes made by people are never blamed on the agent (authors come from the changelog).
+- **checks.js** compares the snapshot to the current ticket and returns *verified*, *not done*, or *can't verify*, with evidence. Text checks ignore the acceptance criteria themselves and the agent's own "done" messages.
+- **claim.js** reads what the agent says it did. A criterion the agent admits it skipped ("except priority, which failed") is not counted as claimed.
+- **agentSession.js** reads Jira's agent-session entries in the ticket history (start, finish, agent account) so edits Jira credits to a person can be traced to the agent.
+- **damage.js** diffs the description block by block and lists overwritten or removed blocks, plus deleted labels and attachments. Description changes made only by people are not blamed on the agent (authors come from the changelog). Text and labels can be restored; deleted attachments can't, because Jira deletes them permanently.
 - **quality.js** rates the criteria themselves: how many can be checked automatically, and which are too vague to measure.
-- **receipt.js** gives the verdict, the gate decision, and the per-agent tally.
+- **receipt.js** gives the verdict, the gate decision, the "changed after verified" rule, and the per-agent tally. The gate fails closed.
+- **report.js** builds the project report (totals, per agent, per ticket) from the latest receipts.
 - **correction.js** writes the "here's what's missing" message back to the agent.
 
 ## Who did the work
 
 | Case | How Witness knows | Shown as |
 |---|---|---|
+| Rovo agent started with Start work | Agent-session entries in the ticket history | "Worked in a Jira agent session" |
 | Agent with its own Jira account | `accountType: app` on assignment | "Worked under its own account" |
 | Agent acting as a person (Rovo chat) | Check requested through the Rovo action | "Worked as a person. Earlier changes not observed" |
 | Built-in test agent | Edits made by the Witness app account | "Built-in test agent" |
 
 ## Storage (Forge KVS)
 
-`job:<ISSUE>`, `receipt:<ISSUE>`, `tally:<AGENT>`, `settings`, `meta:*`.
+`job:<ISSUE>`, `receipt:<ISSUE>`, `baseline:<ISSUE>`, `tally:<AGENT>`, `settings`, `meta:*` (including `meta:accounts`, the account IDs reported weekly to Atlassian's personal data reporting service; closed accounts are removed from every record).
+
+## Surfaces
+
+| Module | What it shows |
+|---|---|
+| Issue panel | The full receipt with Restore, Send back, Re-check and decisions |
+| Issue context | The same, in the side panel, with a status badge |
+| Project page | The agent report, setup and settings for one project |
+| Admin page | Setup and settings (Jira now hides app admin pages, so the project page repeats them) |
 
 ## Scopes
 

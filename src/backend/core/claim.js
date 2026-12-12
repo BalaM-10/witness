@@ -7,18 +7,38 @@
 const DONE_WORDS = /(\bdone\b|\bcompleted?\b|\bfinished\b|\bresolved\b|\bimplemented\b|\ball set\b|\bfixed\b|✅|✔)/i;
 const NEGATION = /\b(not|isn't|isnt|wasn't|couldn't|could not|unable|cannot|can't|failed|blocked)\b[^.]{0,30}\b(done|complete|completed|finished|fixed)\b/i;
 
+// Words that turn a mention into an admission ("priority failed", "except the label").
+const GAP = /\b(except|not|couldn't|didn't|wasn't|isn't|won't|can't|unable|cannot|failed|fail(s|ing)?|skipped|pending|todo|to do|remaining|left (undone|open|out)|missing|blocked|still needs?)\b/i;
+
+/**
+ * What the agent says it did. A criterion counts as claimed when a part of the
+ * message mentions it without admitting a gap; "all done" with no specifics
+ * claims everything the agent did not admit to skipping.
+ */
 export function parseClaim(rawText, criteria = []) {
   const textValue = (rawText || '').trim();
   const saysDone = DONE_WORDS.test(textValue) && !NEGATION.test(textValue);
-  const claimedAll = saysDone && (/\ball\b/i.test(textValue) || criteria.length === 0 || !mentionsAny(textValue, criteria));
+  const parts = textValue.split(/[.;!?\n]+|,\s*(?=(?:but|except|however)\b)|\b(?=except\b)|\b(?=but\b)/i).filter(Boolean);
+  const admitted = new Set();
+  const named = new Set();
+  for (const part of parts) {
+    for (const c of criteria) {
+      if (!mentionsCriterion(part, c)) continue;
+      if (GAP.test(part)) admitted.add(c.id);
+      else named.add(c.id);
+    }
+  }
+  for (const id of admitted) named.delete(id);
+  const claimedAll = saysDone && (/\ball\b/i.test(textValue) || named.size === 0);
   const claimedIds = claimedAll
-    ? criteria.map((c) => c.id)
-    : criteria.filter((c) => mentionsCriterion(textValue, c)).map((c) => c.id);
+    ? criteria.map((c) => c.id).filter((id) => !admitted.has(id))
+    : criteria.filter((c) => named.has(c.id)).map((c) => c.id);
   return {
     text: textValue.slice(0, 2000),
     saysDone,
     claimedAll,
     claimedIds,
+    admittedIds: [...admitted],
   };
 }
 
@@ -26,10 +46,6 @@ export function parseClaim(rawText, criteria = []) {
 export function isCompletionClaim(rawText) {
   const value = rawText || '';
   return DONE_WORDS.test(value) && !NEGATION.test(value);
-}
-
-function mentionsAny(value, criteria) {
-  return criteria.some((c) => mentionsCriterion(value, c));
 }
 
 function mentionsCriterion(value, criterion) {

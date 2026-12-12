@@ -16,8 +16,8 @@ import { jira } from '../services/jira.js';
 import { store } from '../services/store.js';
 import { startJob, verifyJob, sendBackToAgent, getAppAccountId, refreshBaseline, isOpen } from '../services/jobs.js';
 import { isCompletionClaim } from '../core/claim.js';
-import { VERDICT, IDENTITY } from '../core/receipt.js';
-import { docText } from '../core/adf.js';
+import { VERDICT, IDENTITY, markStale } from '../core/receipt.js';
+import { docText, docFromBlocks, paragraph, text } from '../core/adf.js';
 import { sessionsFromChangelog, sessionAt } from '../core/agentSession.js';
 
 const log = (...args) => console.log('[witness]', ...args);
@@ -134,9 +134,17 @@ export async function onUpdated(event) {
     return;
   }
 
-  // 3. A person's own edit outside any agent work becomes the new baseline.
+  // 3. A person's own edit outside any agent work becomes the new baseline,
+  //    and an earlier "Verified" no longer describes the ticket.
   if (!isOpen(job) || !job.agentIds.includes(actorId)) {
-    if (!isOpen(job)) await refreshBaseline(issueKey).catch(() => {});
+    if (!isOpen(job)) {
+      await refreshBaseline(issueKey).catch(() => {});
+      const stale = markStale(await store.getReceipt(issueKey), fields, new Date().toISOString());
+      if (stale) {
+        await store.saveReceipt(stale);
+        log(`${issueKey}: verified receipt out of date after edit to ${stale.stale.fields.join(', ')}`);
+      }
+    }
     return;
   }
 
@@ -176,9 +184,27 @@ async function isVerifyStatus(name) {
   return verifyStatuses.some((s) => s.trim().toLowerCase() === String(name).trim().toLowerCase());
 }
 
-async function maybeSendBack(issueKey, receipt, job) {
+/**
+ * Automatic send-back. Agents with their own account are mentioned by the app.
+ * Rovo agents started with "Start work" only answer people, so for them
+ * Witness asks a person (in a comment) to click Send back instead of
+ * pretending the app's mention reached the agent.
+ */
+async function maybeSendBack(issueKey, receipt, staleJob) {
+  // verifyJob has saved a newer copy of the job; work from that one.
+  const job = (await store.getJob(issueKey)) || staleJob;
   if (!receipt || receipt.verdict !== VERDICT.FAILED || job.agent.kind === 'test') return;
   const settings = await store.getSettings();
   if (!settings.autoCorrect || job.attempt >= settings.maxAttempts) return;
+  if (job.identity === IDENTITY.AGENT_SESSION) {
+    if (job.history.some((h) => h.event === 'asked_person' && h.attempt === job.attempt)) return;
+    await jira.addComment(issueKey, docFromBlocks([
+      paragraph(text(`Witness: the agent's work is not verified (${receipt.counts.verified} of ${receipt.counts.total} criteria). Rovo agents only respond to people, so open the Witness panel on this ticket and click "Send back to agent".`)),
+    ])).catch((e) => log(`${issueKey}: note skipped: ${e.message}`));
+    job.history.push({ at: new Date().toISOString(), event: 'asked_person', attempt: job.attempt });
+    await store.saveJob(job);
+    log(`${issueKey}: asked a person to send the work back`);
+    return;
+  }
   await sendBackToAgent(issueKey).catch((e) => log(`${issueKey}: send-back skipped: ${e.message}`));
 }

@@ -8,6 +8,31 @@ modules:
       title: Witness
       icon: resource:assets;icon.svg
 
+  jira:issueContext:
+    - key: witness-context
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: Witness
+      label: Witness
+      dynamicProperties:
+        function: context-status
+
+  jira:projectPage:
+    - key: witness-project
+      resource: project
+      resolver:
+        function: resolver
+      render: native
+      title: Witness
+      icon: resource:assets;icon.svg
+
+  scheduledTrigger:
+    - key: witness-privacy-report
+      function: privacy-report
+      interval: week
+
   jira:adminPage:
     - key: witness-admin
       resource: admin
@@ -58,8 +83,9 @@ modules:
       actionVerb: GET
       description: >
         Checks the work done on a Jira ticket against its acceptance criteria and
-        returns a receipt of what is verified, not done, or damaged. Call this
-        before reporting that a ticket is done.
+        returns what is verified, not done, or damaged. Read-only: it changes
+        nothing on the ticket or in Witness. Call this before reporting that a
+        ticket is done.
       inputs:
         issueKey:
           title: Ticket key
@@ -146,12 +172,18 @@ modules:
       handler: backend/index.getReceipt
     - key: action-test-agent
       handler: backend/index.testAgentSubmitWork
+    - key: context-status
+      handler: backend/index.contextStatus
+    - key: privacy-report
+      handler: backend/index.privacyReport
 
 resources:
   - key: panel
     path: src/frontend/panel/index.jsx
   - key: admin
     path: src/frontend/admin/index.jsx
+  - key: project
+    path: src/frontend/project/index.jsx
   - key: assets
     path: src/frontend/assets
   - key: prompts

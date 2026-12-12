@@ -3,12 +3,17 @@
  * start) and "after" (now). Every result carries the evidence behind it.
  *
  * State shape (built by services/issueState.js):
- *   { descriptionText, headings[], labels[], priority, status,
- *     attachments[{id, filename}], linkCount, comments[{id, authorId, text, created}],
- *     dev: { hasPr, hasOpenPr, hasBuilds, hasFailingBuild } | null }
+ *   { descriptionText, bodyText, headings[], labels[], priority, status,
+ *     attachments[{id, filename}], linkCount, links[], comments[{id, authorId, text, created}],
+ *     dev: { hasPr, hasOpenPr, hasMergedPr, hasBuilds, hasFailingBuild, hasPassingBuild } | null }
+ * `bodyText` is the description without the acceptance criteria, so a
+ * criterion's own wording never counts as the work being done.
+ * hasMergedPr / hasPassingBuild are null when Jira can't say.
  * `dev` comes from Jira's development panel (GitHub, Bitbucket, GitLab) and is
  * only loaded when a criterion needs it.
  */
+
+import { isCompletionClaim } from './claim.js';
 
 export const RESULT = {
   VERIFIED: 'verified',
@@ -30,7 +35,7 @@ function evaluate(check, before, after, ctx) {
     case 'section': return sectionCheck(check.value, before, after);
     case 'mentions': return mentionsCheck(check.value, before, after, ctx);
     case 'link': return linkCheck(before, after);
-    case 'attachment': return countCheck('attachment', before.attachments.length, after.attachments.length);
+    case 'attachment': return attachmentCheck(check.value, before, after);
     case 'comment': return commentCheck(check.value, after, ctx);
     case 'pr_merged': return prCheck(after.dev);
     case 'build_passing': return buildCheck(after.dev);
@@ -69,15 +74,37 @@ function sectionCheck(title, before, after) {
 
 function mentionsCheck(phrase, before, after, ctx) {
   const target = norm(phrase);
-  if (norm(after.descriptionText).includes(target)) {
-    return { result: RESULT.VERIFIED, evidence: `Description mentions "${phrase}".` };
+  const body = after.bodyText ?? after.descriptionText;
+  if (norm(body).includes(target)) {
+    const was = norm(before.bodyText ?? '').includes(target);
+    return { result: RESULT.VERIFIED, evidence: was ? `The description already mentioned "${phrase}".` : `The description now mentions "${phrase}".` };
   }
-  const comment = agentComments(after, ctx).find((c) => norm(c.text).includes(target));
-  if (comment) return { result: RESULT.VERIFIED, evidence: `Agent comment mentions "${phrase}".` };
-  return { result: RESULT.NOT_DONE, evidence: `"${phrase}" is not in the description or the agent's comments.` };
+  // A "done" message that repeats the criterion is a claim, not the work.
+  const comment = workComments(after, ctx).find((c) => norm(c.text).includes(target));
+  if (comment) return { result: RESULT.VERIFIED, evidence: `An agent comment mentions "${phrase}".` };
+  return { result: RESULT.NOT_DONE, evidence: `"${phrase}" is not in the description (outside the acceptance criteria) or in the agent's comments.` };
 }
 
+function attachmentCheck(target, before, after) {
+  const had = new Set(before.attachments.map((a) => String(a.id)));
+  const added = after.attachments.filter((a) => !had.has(String(a.id)));
+  if (!added.length) return { result: RESULT.NOT_DONE, evidence: 'No new attachment since the agent started.' };
+  const names = added.map((a) => a.filename);
+  if (target) {
+    const hit = names.find((n) => norm(n).includes(norm(target)));
+    if (hit) return { result: RESULT.VERIFIED, evidence: `Attached "${hit}".` };
+    return { result: RESULT.NOT_DONE, evidence: `New attachment ${quoteList(names)} does not match "${target}".` };
+  }
+  return { result: RESULT.VERIFIED, evidence: `Attached ${quoteList(names)}. The criterion doesn't name the file, so check it is the right one.` };
+}
+
+const quoteList = (names) => names.slice(0, 3).map((n) => `"${n}"`).join(', ');
+
 function linkCheck(before, after) {
+  // Snapshots taken before this field existed have no link list; fall back to counting.
+  const hadLinks = new Set(before.links || []);
+  const newLinks = before.links ? (after.links || []).filter((l) => !hadLinks.has(l)) : [];
+  if (newLinks.length) return { result: RESULT.VERIFIED, evidence: `Linked ${quoteList(newLinks)}.` };
   const formal = countCheck('link', before.linkCount, after.linkCount);
   if (formal.result === RESULT.VERIFIED) return formal;
   const had = new Set(before.descriptionLinks || []);
@@ -97,10 +124,15 @@ function countCheck(kind, beforeCount, afterCount) {
 }
 
 function commentCheck(phrase, after, ctx) {
-  const comments = agentComments(after, ctx).filter((c) => !c.isClaim);
+  const comments = workComments(after, ctx);
   const hit = phrase ? comments.find((c) => norm(c.text).includes(norm(phrase))) : comments[0];
   if (hit) return { result: RESULT.VERIFIED, evidence: 'Agent posted the requested comment.' };
   return { result: RESULT.NOT_DONE, evidence: 'Agent did not post the requested comment.' };
+}
+
+/** The agent's comments, minus its "done" messages. */
+function workComments(state, ctx) {
+  return agentComments(state, ctx).filter((c) => !isCompletionClaim(c.text));
 }
 
 function agentComments(state, ctx) {
@@ -116,12 +148,16 @@ function prCheck(dev) {
   if (!dev) return { result: RESULT.CANT_VERIFY, evidence: NO_DEV };
   if (!dev.hasPr) return { result: RESULT.NOT_DONE, evidence: 'No pull request is connected to this ticket.' };
   if (dev.hasOpenPr) return { result: RESULT.NOT_DONE, evidence: 'A connected pull request is still open.' };
-  return { result: RESULT.VERIFIED, evidence: 'Pull request connected and none still open.' };
+  if (dev.hasMergedPr === true) return { result: RESULT.VERIFIED, evidence: 'A connected pull request is merged.' };
+  if (dev.hasMergedPr === false) return { result: RESULT.NOT_DONE, evidence: 'The connected pull request was closed without being merged.' };
+  return { result: RESULT.CANT_VERIFY, evidence: 'No pull request is open, but Jira did not say whether one was merged. A person should check.' };
 }
 
 function buildCheck(dev) {
   if (!dev) return { result: RESULT.CANT_VERIFY, evidence: NO_DEV };
   if (!dev.hasBuilds) return { result: RESULT.NOT_DONE, evidence: 'No build is connected to this ticket.' };
   if (dev.hasFailingBuild) return { result: RESULT.NOT_DONE, evidence: 'A connected build is failing.' };
-  return { result: RESULT.VERIFIED, evidence: 'Connected builds are passing.' };
+  if (dev.hasPassingBuild === true) return { result: RESULT.VERIFIED, evidence: 'A connected build passed and none are failing.' };
+  if (dev.hasPassingBuild === false) return { result: RESULT.NOT_DONE, evidence: 'No connected build has passed yet.' };
+  return { result: RESULT.CANT_VERIFY, evidence: 'No build is failing, but Jira did not report a passing one. A person should check.' };
 }

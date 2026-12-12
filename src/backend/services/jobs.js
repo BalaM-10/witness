@@ -52,6 +52,7 @@ export async function startJob(issueKey, agent, { identity, note, baseline, star
   };
   await store.saveJob(job);
   await store.saveReceipt(pendingReceipt(job));
+  for (const id of job.agentIds) await store.noteAccount(id);
   return job;
 }
 
@@ -85,11 +86,8 @@ function pendingReceipt(job) {
   };
 }
 
-/** Checks the agent's claim against the ticket and saves a new receipt. */
-export async function verifyJob(issueKey, { claimText, source } = {}) {
-  const job = await store.getJob(issueKey);
-  if (!job) return null;
-  const previous = await store.getReceipt(issueKey);
+/** Builds a receipt for a job from the ticket as it is now. Saves nothing. */
+async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
   const { state } = await loadIssueState(issueKey, { dev: needsDevInfo(job.contract) });
   const ctx = { agentIds: job.agentIds, since: job.startedAt };
 
@@ -102,9 +100,17 @@ export async function verifyJob(issueKey, { claimText, source } = {}) {
   const foundClaim = claimText !== undefined ? claimText : latestClaimComment(state, job);
   const claim = foundClaim !== undefined
     ? parseClaim(foundClaim, job.contract.criteria)
-    : previous?.claim || null;
+    : previousClaim || null;
 
-  const receipt = buildReceipt({ job, results, damage, claim, checkedAt: new Date().toISOString() });
+  return buildReceipt({ job, results, damage, claim, checkedAt: new Date().toISOString() });
+}
+
+/** Checks the agent's claim against the ticket and saves a new receipt. */
+export async function verifyJob(issueKey, { claimText, source } = {}) {
+  const job = await store.getJob(issueKey);
+  if (!job) return null;
+  const previous = await store.getReceipt(issueKey);
+  const receipt = await evaluateJob(issueKey, job, { claimText, previousClaim: previous?.claim });
   receipt.source = source || 'check';
   await store.saveReceipt(receipt);
 
@@ -118,11 +124,44 @@ export async function verifyJob(issueKey, { claimText, source } = {}) {
   return { ...receipt, tally, tallyText: tallyLine(tally) };
 }
 
+/**
+ * Read-only check for agents (Rovo action and MCP tool "verify-work").
+ * Same rules as verifyJob, but nothing is saved: no receipt, no job, no
+ * change to anyone's track record. Calling it twice gives the same answer.
+ */
+export async function checkWork(issueKey, { claimText, agentName } = {}) {
+  let job = await store.getJob(issueKey);
+  let note = null;
+  if (!job) {
+    const { state } = await loadIssueState(issueKey);
+    const baseline = await store.getBaseline(issueKey);
+    const snapshot = baseline?.snapshot || snapshotOf(state);
+    note = baseline
+      ? 'Compared with the ticket as Witness last recorded it.'
+      : 'Witness had no earlier picture of this ticket, so it can only check what is on the ticket now, not what changed.';
+    job = {
+      issueKey,
+      jobId: `check-${issueKey}`,
+      agent: { id: 'caller', name: agentName || 'Calling agent', kind: 'person-invoked' },
+      agentIds: null, // unknown caller: any comment since the baseline counts
+      identity: IDENTITY.AS_PERSON,
+      startedAt: baseline?.at || new Date(0).toISOString(),
+      snapshot,
+      contract: readContract(snapshot.description || state.description),
+      attempt: 1,
+      restoredLog: [],
+      override: null,
+    };
+  }
+  const receipt = await evaluateJob(issueKey, job, { claimText });
+  return { ...receipt, readOnly: true, note: note || job.note || null };
+}
+
 /** The agent's latest "done" comment since the job started, if any. */
 function latestClaimComment(state, job) {
   const since = Date.parse(job.startedAt);
   const claims = (state.comments || [])
-    .filter((c) => job.agentIds.includes(c.authorId) && Date.parse(c.created || 0) >= since && isCompletionClaim(c.text));
+    .filter((c) => (!job.agentIds || job.agentIds.includes(c.authorId)) && Date.parse(c.created || 0) >= since && isCompletionClaim(c.text));
   return claims.length ? claims[claims.length - 1].text : undefined;
 }
 
@@ -150,6 +189,7 @@ export async function restoreDamage(issueKey, damageId, actor) {
     await jira.updateFields(issueKey, { description: doc });
   }
 
+  await store.noteAccount(actor);
   job.restoredLog.push({ ...item, restored: true, restoredBy: actor, restoredAt: new Date().toISOString(), byAgent: true });
   job.history.push({ at: new Date().toISOString(), event: 'restored', item: item.beforeText?.slice(0, 80), by: actor });
   await store.saveJob(job);
@@ -186,14 +226,18 @@ export async function overrideGate(issueKey, reason, actor) {
   const job = await store.getJob(issueKey);
   const receipt = await store.getReceipt(issueKey);
   if (!job || !receipt) throw new Error('No receipt to override.');
-  const override = { by: actor, reason: reason.slice(0, 500), at: new Date().toISOString() };
+  const kind = receipt.verdict === VERDICT.NEEDS_REVIEW ? 'confirmed' : 'accepted';
+  const override = { by: actor, reason: reason.slice(0, 500), at: new Date().toISOString(), kind };
   job.override = override;
+  await store.noteAccount(actor);
   job.history.push({ at: override.at, event: 'override', by: actor });
   receipt.override = override;
   await store.saveJob(job);
   await store.saveReceipt(receipt);
   await jira.addComment(issueKey, docFromBlocks([
-    paragraph(mention(actor, 'user'), text(` accepted this work without full verification. Reason: ${override.reason}`)),
+    paragraph(mention(actor, 'user'), text(kind === 'confirmed'
+      ? ` confirmed the criteria Witness could not check automatically. What they checked: ${override.reason}`
+      : ` accepted this work without full verification. Reason: ${override.reason}`)),
   ]));
   return getReceiptWithTally(issueKey);
 }

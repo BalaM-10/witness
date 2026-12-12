@@ -12,6 +12,7 @@ import { gateDecision, IDENTITY } from '../core/receipt.js';
 import { readContract } from '../core/contract.js';
 import { assessContract } from '../core/quality.js';
 import { loadIssueState } from '../services/issueState.js';
+import { buildReport } from '../core/report.js';
 
 const resolver = new Resolver();
 
@@ -93,6 +94,30 @@ resolver.define('override', safe(async (req) => {
 }));
 
 resolver.define('getAdmin', safe(async () => adminState()));
+
+/** Project page: the agent report and setup for the project in context. */
+resolver.define('getProjectReport', safe(async (req) => {
+  const projectKey = req.context?.extension?.project?.key || req.payload?.projectKey;
+  if (!projectKey) throw new Error('No project in context.');
+  const [receipts, settings, isAdmin] = await Promise.all([
+    store.listReceipts(projectKey),
+    store.getSettings(),
+    jira.userIsAdmin().catch(() => false),
+  ]);
+  return { projectKey, report: buildReport(receipts), settings, isAdmin };
+}));
+
+resolver.define('createDemoTicketsHere', safe(async (req) => {
+  await requireAdmin();
+  const projectKey = req.context?.extension?.project?.key;
+  if (!projectKey) throw new Error('No project in context.');
+  return createDemoTickets(projectKey);
+}));
+
+resolver.define('resetTallies', safe(async () => {
+  await requireAdmin();
+  return { cleared: await store.resetTallies() };
+}));
 
 resolver.define('createDemoTickets', safe(async (req) => {
   await requireAdmin();

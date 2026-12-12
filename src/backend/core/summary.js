@@ -13,6 +13,7 @@ export function receiptSummary(receipt) {
   const lines = [];
   lines.push(`Witness receipt for ${receipt.issueKey}: ${headline(receipt)}`);
   if (receipt.counts?.total) lines.push(coverageLine(receipt.counts));
+  if (receipt.note) lines.push(`Note: ${receipt.note}`);
   if (receipt.quality?.level === QUALITY.WEAK) lines.push(`Warning: ${receipt.quality.message}`);
   for (const c of receipt.criteria) {
     lines.push(`${ICON[c.result] || '•'} ${c.text}: ${c.evidence}`);
@@ -20,10 +21,18 @@ export function receiptSummary(receipt) {
   for (const d of receipt.damage.filter((x) => x.byAgent)) {
     lines.push(`${d.restored ? 'Restored' : '⚠ Damage'}: ${describeDamage(d)}`);
   }
-  if (receipt.override) lines.push(`Accepted by a person without full verification: ${receipt.override.reason}`);
+  if (receipt.override) {
+    lines.push(receipt.override.kind === 'confirmed'
+      ? `Confirmed by a person: ${receipt.override.reason}`
+      : `Accepted by a person without full verification: ${receipt.override.reason}`);
+  }
   if (receipt.verdict === VERDICT.FAILED) {
     lines.push('Do not report this ticket as done until every ✗ item is fixed and damage is restored.');
+  } else if (receipt.verdict === VERDICT.NEEDS_REVIEW) {
+    lines.push('Do not report this ticket as done yet: a person has to confirm the ? items.');
   }
+  if (receipt.stale) lines.push('The ticket changed after this receipt was made. Ask for a fresh check.');
+  if (receipt.readOnly) lines.push('(This check changed nothing on the ticket or in Witness.)');
   return lines.join('\n');
 }
 

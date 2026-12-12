@@ -5,3 +5,4 @@ export { handler as resolver } from './handlers/resolvers.js';
 export { onCreated, onAssigned, onCommented, onUpdated } from './handlers/triggers.js';
 export { verifyWork, getReceipt, testAgentSubmitWork } from './handlers/rovoActions.js';
 export { validateDone } from './handlers/validator.js';
+export { contextStatus, privacyReport } from './handlers/platform.js';
