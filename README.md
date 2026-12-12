@@ -61,6 +61,10 @@ A plain Rovo Studio agent was started with **Start work** on 30 everyday tickets
 
 The app is deployed to Forge production for the pilot; it has no outside users yet.
 
+### Figures the agent made up
+
+Claimcheck lists specifics the agent added (times, dates, ticket keys, amounts, counts) that appear nowhere on the ticket, and fields it changed that no criterion asked for. On the held-out tickets it caught the timeline HOLD-1 copied from HOLD-7, an invented timeline on HOLD-19 and invented vendor prices on HOLD-8. A ticket with such figures goes to a person even when every criterion passed. Details: [infra/eval/FACTS.md](infra/eval/FACTS.md).
+
 ### Can the agent check itself?
 
 We gave a copy of the same agent Claimcheck's *Verify work* tool and told it to use it before finishing, then ran it on fresh copies of the 12 held-out tickets. Rovo's own debug log shows it called the tool in **0 of 12** sessions; in 2 it told the person the work had been verified anyway, and in 1 it moved its own ticket to Done. Asked directly in chat, the same agent calls the tool and gets the real receipt, so the tool works; the agent just didn't use it. A self-check is up to the agent. Claimcheck's check and the Done gate don't depend on it. Details: [infra/eval/SELFCHECK.md](infra/eval/SELFCHECK.md).

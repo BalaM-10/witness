@@ -211,6 +211,22 @@ function Receipt({ receipt, gate, confirm, help, busy, run }) {
         </Stack>
       )}
 
+      {receipt.unsupported?.length > 0 && (
+        <SectionMessage appearance="warning" title="Figures that appear nowhere on the ticket">
+          <Text>The agent added these specifics, but nothing on the ticket (its description before the agent, people's comments, attachment names, links) contains them. Check where they came from.</Text>
+          {receipt.unsupported.map((f, i) => (
+            <Text key={`u-${i}`} size="small">• <Strong>{f.value}</Strong>: "{f.context}"</Text>
+          ))}
+        </SectionMessage>
+      )}
+      {receipt.unasked?.length > 0 && (
+        <SectionMessage appearance="information" title="Fields changed that no criterion asked for">
+          {receipt.unasked.map((f, i) => (
+            <Text key={`f-${i}`} size="small">• {f.field}: "{f.from || 'empty'}" → "{f.to || 'empty'}"</Text>
+          ))}
+        </SectionMessage>
+      )}
+
       {/* 3. Damage, each with a one-click Restore */}
       {agentDamage.length > 0 && (
         <Stack space="space.100">

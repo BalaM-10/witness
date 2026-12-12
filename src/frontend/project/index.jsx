@@ -64,6 +64,8 @@ function TicketTable({ tickets }) {
       t.decidedByPerson ? 'decided by a person' : null,
       t.outOfDate ? 'changed since verified' : null,
       t.closedUnverified ? 'closed without verification' : null,
+      t.unsupported ? `${t.unsupported} figure${t.unsupported > 1 ? 's' : ''} not on the ticket` : null,
+      t.unasked ? 'changed fields not asked for' : null,
     ].filter(Boolean).join(', ');
     return {
       key: t.issueKey,
@@ -192,6 +194,7 @@ function App() {
           <Stat value={t.damage} label="Unwanted changes found" />
           <Stat value={t.needsPerson + t.decidedByPerson} label="Needed a person" />
           {t.closedUnverified > 0 && <Stat value={t.closedUnverified} label="Closed without verification" />}
+          {t.unsupported > 0 && <Stat value={t.unsupported} label="Added figures not on the ticket" />}
         </Inline>
       )}
 

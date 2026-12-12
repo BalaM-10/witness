@@ -123,6 +123,9 @@ export function gateDecision(receipt, live = {}) {
     case 'working':
       return { allow: false, message: `Claimcheck: the agent's work has not been checked yet. ${open} and click Re-check.` };
     case VERDICT.NEEDS_REVIEW: {
+      if (receipt.reviewReason === 'unsupported') {
+        return { allow: false, message: `Claimcheck: every criterion passed, but the agent added figures that appear nowhere on the ticket. ${open}, check them, and confirm the work to allow Done.` };
+      }
       const n = receipt.counts.cantVerify;
       return { allow: false, message: `Claimcheck: ${n} acceptance ${n > 1 ? 'criteria need' : 'criterion needs'} a person to confirm. ${open} and confirm the work to allow Done.` };
     }

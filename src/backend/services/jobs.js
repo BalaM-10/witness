@@ -11,6 +11,7 @@ import { readContract, needsDevInfo, inferCheck, labelsToRemove, applyRuleEdits,
 import { evaluateCriteria } from '../core/checks.js';
 import { parseClaim, isCompletionClaim } from '../core/claim.js';
 import { findDamage, findAdditions } from '../core/damage.js';
+import { addedText, unsupportedFacts, unaskedFieldChanges } from '../core/facts.js';
 import { restoreBlock } from '../core/restore.js';
 import { buildReceipt, updateTally, tallyLine, IDENTITY, VERDICT, fingerprintOf, needsConfirmation, applyConfirmations, hashText } from '../core/receipt.js';
 import { correctionDoc, buildCorrection } from '../core/correction.js';
@@ -108,6 +109,12 @@ async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
   // Lets the Done gate see an edit made after this check, even before Jira's event arrives.
   receipt.fingerprint = fingerprintOf(state, job.contract.criteria);
   if (receipt.verdict === VERDICT.NO_CONTRACT) receipt.added = findAdditions(job.snapshot, state);
+  Object.assign(receipt, factCheck(job, state, ctx));
+  // Verified criteria with made-up figures in the work still need a person to look.
+  if (receipt.verdict === VERDICT.VERIFIED && receipt.unsupported.length) {
+    receipt.verdict = VERDICT.NEEDS_REVIEW;
+    receipt.reviewReason = 'unsupported';
+  }
   return receipt;
 }
 
@@ -119,6 +126,30 @@ async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
 function commentWindowEnd(job) {
   if (job.identity !== IDENTITY.AGENT_SESSION || !job.endedAt) return undefined;
   return new Date(Date.parse(job.endedAt) + 2 * 60 * 1000).toISOString();
+}
+
+/** Figures the agent added that nothing on the ticket backs, and fields it changed that no criterion asked for. */
+function factCheck(job, state, ctx) {
+  const since = Date.parse(job.startedAt || 0);
+  const until = ctx.until ? Date.parse(ctx.until) : Infinity;
+  const byAgent = (c) => (!job.agentIds || job.agentIds.includes(c.authorId)) && Date.parse(c.created || 0) >= since && Date.parse(c.created || 0) <= until;
+  const comments = state.comments || [];
+  const added = [
+    ...addedText(job.snapshot?.descriptionText, state.descriptionText),
+    ...comments.filter(byAgent).map((c) => c.text),
+  ];
+  const sources = [
+    job.snapshot?.descriptionText,
+    job.issueKey,
+    state.fields?.summary,
+    ...comments.filter((c) => !byAgent(c)).map((c) => c.text),
+    ...(state.attachments || []).map((a) => a.filename),
+    ...(state.links || []),
+  ];
+  return {
+    unsupported: unsupportedFacts(added, sources),
+    unasked: unaskedFieldChanges(job.snapshot, state, job.contract.criteria),
+  };
 }
 
 /** Checks the agent's claim against the ticket and saves a new receipt. */
