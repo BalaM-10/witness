@@ -7,12 +7,12 @@
 import { jira } from './jira.js';
 import { store } from './store.js';
 import { loadIssueState, snapshotOf, descriptionAuthorsSince } from './issueState.js';
-import { readContract, needsDevInfo, inferCheck } from '../core/contract.js';
+import { readContract, needsDevInfo, inferCheck, labelsToRemove, applyRuleEdits, criterionKey } from '../core/contract.js';
 import { evaluateCriteria } from '../core/checks.js';
 import { parseClaim, isCompletionClaim } from '../core/claim.js';
 import { findDamage, findAdditions } from '../core/damage.js';
 import { restoreBlock } from '../core/restore.js';
-import { buildReceipt, updateTally, tallyLine, IDENTITY, VERDICT, fingerprintOf, needsConfirmation } from '../core/receipt.js';
+import { buildReceipt, updateTally, tallyLine, IDENTITY, VERDICT, fingerprintOf, needsConfirmation, applyConfirmations, hashText } from '../core/receipt.js';
 import { correctionDoc, buildCorrection } from '../core/correction.js';
 import { assessContract } from '../core/quality.js';
 import { paragraph, mention, text, docFromBlocks } from '../core/adf.js';
@@ -42,7 +42,7 @@ export async function startJob(issueKey, agent, { identity, note, baseline, star
     note: note || null,
     startedAt: startedAt || new Date().toISOString(),
     snapshot,
-    contract: readContract(snapshot.description || state.description),
+    contract: applyRuleEdits(readContract(snapshot.description || state.description), await store.getRules(issueKey)),
     attempt: 1,
     status: 'working',
     restoredLog: [],
@@ -89,11 +89,13 @@ function pendingReceipt(job) {
 /** Builds a receipt for a job from the ticket as it is now. Saves nothing. */
 async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
   const { state } = await loadIssueState(issueKey, { dev: needsDevInfo(job.contract) });
-  const ctx = { agentIds: job.agentIds, since: job.startedAt };
+  const ctx = { agentIds: job.agentIds, since: job.startedAt, until: commentWindowEnd(job) };
 
-  const results = evaluateCriteria(job.contract.criteria, job.snapshot, state, ctx);
+  const results = applyConfirmations(evaluateCriteria(job.contract.criteria, job.snapshot, state, ctx), job.confirmations, criterionKey);
   const descriptionAuthors = await descriptionAuthorsSince(issueKey, job.startedAt);
+  const asked = labelsToRemove(job.contract.criteria);
   const open = findDamage(job.snapshot, state, { descriptionAuthors, agentIds: job.agentIds })
+    .filter((d) => !(d.kind === 'label_removed' && asked.includes(String(d.value).toLowerCase())))
     .filter((d) => !job.restoredLog.some((r) => r.kind === d.kind && r.beforeText === d.beforeText));
   const damage = [...open, ...job.restoredLog];
 
@@ -109,6 +111,16 @@ async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
   return receipt;
 }
 
+/**
+ * Start work: Jira credits the agent's comments to the person who started it,
+ * so after the session ends a comment by that person is the person's, not the agent's.
+ * A short grace covers comments that land just after Jira records the end.
+ */
+function commentWindowEnd(job) {
+  if (job.identity !== IDENTITY.AGENT_SESSION || !job.endedAt) return undefined;
+  return new Date(Date.parse(job.endedAt) + 2 * 60 * 1000).toISOString();
+}
+
 /** Checks the agent's claim against the ticket and saves a new receipt. */
 export async function verifyJob(issueKey, { claimText, source, currentRules = false } = {}) {
   const job = await store.getJob(issueKey);
@@ -117,7 +129,7 @@ export async function verifyJob(issueKey, { claimText, source, currentRules = fa
   let previousClaim = previous?.claim;
   if (currentRules) {
     // Same criteria (same wording and ids), read again with today's rules.
-    job.contract = { ...job.contract, criteria: job.contract.criteria.map((c) => ({ ...c, check: (c.raw || c.text) ? inferCheck(c.raw || c.text) : c.check })) };
+    job.contract = { ...job.contract, criteria: job.contract.criteria.map((c) => ({ ...c, check: (c.ruleBy || !(c.raw || c.text)) ? c.check : inferCheck(c.raw || c.text) })) };
     if (previousClaim?.text) previousClaim = { ...parseClaim(previousClaim.text, job.contract.criteria), source: previousClaim.source };
   }
   const receipt = await evaluateJob(issueKey, job, { claimText, previousClaim });
@@ -158,7 +170,7 @@ export async function checkWork(issueKey, { claimText, agentName } = {}) {
       identity: IDENTITY.AS_PERSON,
       startedAt: baseline?.at || new Date(0).toISOString(),
       snapshot,
-      contract: readContract(snapshot.description || state.description),
+      contract: applyRuleEdits(readContract(snapshot.description || state.description), await store.getRules(issueKey)),
       attempt: 1,
       restoredLog: [],
       override: null,
@@ -166,6 +178,63 @@ export async function checkWork(issueKey, { claimText, agentName } = {}) {
   }
   const receipt = await evaluateJob(issueKey, job, { claimText });
   return { ...receipt, readOnly: true, note: note || job.note || null };
+}
+
+/**
+ * A person sets the rule for one criterion on this ticket (tag text such as
+ * "label payments"), or clears it with an empty tag. Recorded with who and when.
+ * If an agent's work was already checked, it is checked again under the new rule.
+ */
+export async function setCriterionRule(issueKey, key, tag, by) {
+  const rules = await store.getRules(issueKey);
+  const clean = String(tag || '').replace(/^\[?check:\s*/i, '').replace(/\]$/, '').trim();
+  if (clean) rules[key] = { tag: clean, by, at: new Date().toISOString() };
+  else delete rules[key];
+  await store.saveRules(issueKey, rules);
+
+  const job = await store.getJob(issueKey);
+  if (!job) return null;
+  const { state } = await loadIssueState(issueKey);
+  const fresh = readContract(job.snapshot?.description || state.description);
+  const byKey = new Map(applyRuleEdits(fresh, rules).criteria.map((c) => [criterionKey(c), c.check]));
+  job.contract = {
+    ...job.contract,
+    criteria: job.contract.criteria.map((c) => {
+      const k = criterionKey(c);
+      if (k !== key) return c;
+      const rule = rules[k];
+      return rule
+        ? { ...c, check: byKey.get(k) || c.check, ruleBy: rule.by, ruleAt: rule.at }
+        : { ...c, check: inferCheck(c.raw || c.text), ruleBy: undefined, ruleAt: undefined };
+    }),
+  };
+  job.history.push({ at: new Date().toISOString(), event: 'rule', by, criterion: key, tag: clean || null });
+  await store.saveJob(job);
+  if (job.status === 'working') {
+    const receipt = await store.getReceipt(issueKey);
+    if (receipt?.verdict === 'working') await store.saveReceipt(pendingReceipt(job));
+    return null;
+  }
+  return verifyJob(issueKey, { source: 'rule' });
+}
+
+/**
+ * A person answers one criterion the rules couldn't decide: done (ok) or not.
+ * Saved with who, when and the evidence they saw, then the work is re-checked.
+ */
+export async function confirmCriterion(issueKey, key, ok, by, note) {
+  const job = await store.getJob(issueKey);
+  const receipt = await store.getReceipt(issueKey);
+  const row = receipt?.criteria.find((c) => criterionKey(c) === key);
+  if (!job || !row) throw new Error('Nothing to confirm on this ticket.');
+  if (row.result !== 'cant_verify' && !row.confirmedBy) throw new Error('Claimcheck already decided this criterion by rule.');
+  const evidence = row.confirmedBy ? job.confirmations?.[key]?.evidence : hashText(row.evidence);
+  job.confirmations = { ...(job.confirmations || {}) };
+  if (ok === null) delete job.confirmations[key];
+  else job.confirmations[key] = { ok: Boolean(ok), by, at: new Date().toISOString(), evidence, note: note ? String(note).slice(0, 300) : null };
+  job.history.push({ at: new Date().toISOString(), event: ok === null ? 'unconfirmed' : 'confirmed', by, criterion: key, ok });
+  await store.saveJob(job);
+  return verifyJob(issueKey, { source: 'confirm' });
 }
 
 /** The agent's latest "done" comment since the job started, if any. */

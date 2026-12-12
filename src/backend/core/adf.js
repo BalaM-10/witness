@@ -78,13 +78,21 @@ export function sectionTexts(doc) {
   let current = null;
   for (const block of topBlocks(doc)) {
     if (block.type === 'heading') {
-      current = { heading: nodeText(block), text: '' };
+      current = { heading: nodeText(block), text: '', items: 0 };
       sections.push(current);
     } else if (current) {
       current.text = `${current.text} ${nodeText(block)}`.trim();
+      current.items += itemCount(block);
     }
   }
   return sections;
+}
+
+/** List items and table body rows in one top-level block. */
+export function itemCount(block) {
+  if (!block) return 0;
+  if (block.type === 'table') return Math.max(0, (block.content || []).filter((r) => r.type === 'tableRow').length - 1);
+  return listItems(block).length;
 }
 
 /** Items of bullet, ordered and task lists inside a block, as plain text. */

@@ -3,7 +3,8 @@
  */
 import { jira } from './jira.js';
 import { normalizeDoc, docText, headingTexts, sectionTexts, linkUrls } from '../core/adf.js';
-import { textOutsideCriteria } from '../core/contract.js';
+import { textOutsideCriteria, itemsOutsideCriteria } from '../core/contract.js';
+import { fieldMap } from '../core/fields.js';
 
 export async function loadIssueState(issueKey, { dev = false } = {}) {
   const [issue, remoteLinks, devInfo] = await Promise.all([
@@ -67,6 +68,9 @@ export function toState(issue, remoteLinks = []) {
     assigneeId: f.assignee?.accountId || null,
     assigneeName: f.assignee?.displayName || null,
     projectKey: f.project?.key || null,
+    bodyItems: itemsOutsideCriteria(description),
+    fields: fieldMap(issue).values,
+    fieldNames: fieldMap(issue).names,
   };
 }
 
@@ -85,6 +89,9 @@ export function snapshotOf(state) {
     attachments: state.attachments,
     linkCount: state.linkCount,
     links: state.links || [],
+    bodyItems: state.bodyItems || 0,
+    fields: state.fields || {},
+    fieldNames: state.fieldNames || [],
     comments: [],
   };
 }

@@ -17,6 +17,9 @@ export const store = {
   saveJob: (job) => kvs.set(`job:${job.issueKey}`, job),
 
   getReceipt: (issueKey) => kvs.get(`receipt:${issueKey}`),
+  // Rules a person set for this ticket's criteria: { criterionKey: tag text }.
+  getRules: async (issueKey) => (await kvs.get(`rules:${issueKey}`)) || {},
+  saveRules: (issueKey, rules) => kvs.set(`rules:${issueKey}`, rules),
   saveReceipt: (receipt) => kvs.set(`receipt:${receipt.issueKey}`, receipt),
 
   getTally: async (agentId) => (await kvs.get(`tally:${agentId}`)) || { jobs: 0, verified: 0 },

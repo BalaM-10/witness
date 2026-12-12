@@ -46,8 +46,20 @@ The 4 tickets where the agent stopped to ask a question have no verdict yet: the
 
 **The after-fix column was measured on the same 12 tickets the fixes were made for, so it is a tuned result, not a held-out one.** The frozen column is the held-out result.
 
+## Wrong greens found later
+
+An outside review on Dec 12 tried its own criteria against the rules and found four ways to get a wrong "Verified" that this test did not hit. A fifth hole was in the Done gate. All five were fixed the same day, with tests:
+
+1. A "mention" counted when the agent's comment said it had *not* done it ("I could not find any information about the PagerDuty rotation, so I left it out"). Such comments now make the criterion *not done*.
+2. "Remove the label stale" was read as "the label stale must be there". Removal wording now means the label must be gone, and a requested removal is not reported as damage.
+3. A section that only promised content later ("will be documented by the team once the approach is agreed") counted as real text. Such text now fails like a placeholder.
+4. A comment by the person counted as the agent's. A read-only check (Rovo action or MCP tool) now sends comment criteria to a person, because it can't tell who wrote them; after a Start work session ends, a comment by the person who started it no longer counts as the agent's.
+5. The Done gate let a ticket through when it had been checked and the agent then started a new session that hadn't changed anything yet. The gate now reads the ticket's sessions on every move to Done.
+
+So "0 false greens" holds for these 12 tickets, not for every wording. The frozen rules also misread 5 of the 11 criteria they had a rule for; on unseen wording, a rule can be wrong.
+
 ## What this shows
 
-- On criteria in other people's wording, Claimcheck did not mark anything Verified that was not done.
+- On these 12 tickets, in other people's wording, Claimcheck did not mark anything Verified that was not done. Wording outside the test can still find wrong greens (see above).
 - Most content criteria ("clear timeline", "pros and cons for each tool") go to a person. That is by design: Claimcheck checks structure and Jira fields, not whether the text is right.
 - The agent's most damaging mistake (copying facts from another ticket) is a content error that no rule can see. A person reviewing the receipt still has to read the work.

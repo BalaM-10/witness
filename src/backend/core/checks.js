@@ -14,6 +14,7 @@
  */
 
 import { isCompletionClaim } from './claim.js';
+import { findField, valueMatches } from './fields.js';
 
 export const RESULT = {
   VERIFIED: 'verified',
@@ -30,6 +31,11 @@ export function evaluateCriteria(criteria, before, after, ctx = {}) {
 function evaluate(check, before, after, ctx) {
   switch (check?.type) {
     case 'label': return labelCheck(check.value, before, after);
+    case 'label_absent': return labelAbsentCheck(check.value, before, after);
+    case 'field': return fieldCheck(check.field, check.value, before, after);
+    case 'unchanged': return unchangedCheck(check.field, before, after);
+    case 'count': return itemCountCheck(check, before, after);
+    case 'mentions_all': return mentionsAllCheck(check, after);
     case 'priority': return valueCheck('Priority', check.value, before.priority, after.priority);
     case 'status': return valueCheck('Status', check.value, before.status, after.status);
     case 'section': return sectionCheck(check.value, before, after);
@@ -57,6 +63,97 @@ function labelCheck(label, before, after) {
   return { result: RESULT.NOT_DONE, evidence: `Label "${label}" is not on the ticket.` };
 }
 
+function labelAbsentCheck(label, before, after) {
+  const has = (state) => state.labels.some((l) => norm(l) === norm(label));
+  if (!has(after)) {
+    return { result: RESULT.VERIFIED, evidence: has(before) ? `Label "${label}" removed.` : `Label "${label}" was not on the ticket.` };
+  }
+  return { result: RESULT.NOT_DONE, evidence: `Label "${label}" is still on the ticket.` };
+}
+
+function fieldCheck(field, expected, before, after) {
+  if (!after.fieldNames?.length) return { result: RESULT.CANT_VERIFY, evidence: `Claimcheck could not read the ticket's fields. A person should check ${field}.` };
+  const name = findField(after.fieldNames, field);
+  if (!name) return { result: RESULT.CANT_VERIFY, evidence: `This ticket has no field called "${field}". A person should check it.` };
+  const now = after.fields?.[name] || '';
+  if (valueMatches(now, expected)) {
+    const was = valueMatches(before.fields?.[name] || '', expected) ? 'was already' : 'is now';
+    return { result: RESULT.VERIFIED, evidence: `${cap(name)} ${was} "${now}".` };
+  }
+  return { result: RESULT.NOT_DONE, evidence: `${cap(name)} is "${now || 'empty'}", expected "${expected}".` };
+}
+
+/** The value of a field for "don't change it": built-in fields from the picture, others from the field list. */
+function valueOf(state, field) {
+  switch (field) {
+    case 'priority': return state.priority || '';
+    case 'status': return state.status || '';
+    case 'labels': return [...(state.labels || [])].map((l) => l.toLowerCase()).sort().join(', ');
+    case 'description': return state.descriptionText || '';
+    default: {
+      if (!state.fieldNames?.length) return undefined;
+      const name = findField(state.fieldNames, field);
+      return name ? (state.fields?.[name] || '') : undefined;
+    }
+  }
+}
+
+function unchangedCheck(field, before, after) {
+  const then = valueOf(before, field);
+  const now = valueOf(after, field);
+  if (then === undefined || now === undefined) {
+    return { result: RESULT.CANT_VERIFY, evidence: `Claimcheck has no earlier value of ${field} to compare. A person should check it was not changed.` };
+  }
+  if (then === now) return { result: RESULT.VERIFIED, evidence: `${cap(field)} was not changed.` };
+  const show = (v) => (field === 'description' ? '' : ` "${v || 'empty'}"`);
+  return { result: RESULT.NOT_DONE, evidence: `${cap(field)} was changed${show(then) ? ` from${show(then)} to${show(now)}` : ''}.` };
+}
+
+/**
+ * "At least 3 risks": counts list items and table rows. Counting proves the
+ * shape, not that the items are right, so unless a person wrote the rule as a
+ * tag, enough items sends the criterion to a person; too few is "not done".
+ */
+function itemCountCheck(check, before, after) {
+  const { min, noun, section } = check;
+  const target = section || noun;
+  const match = (after.sections || []).find((s) => headingMatches(s.heading, target));
+  let have;
+  let where;
+  if (match && typeof match.items === 'number') {
+    have = match.items;
+    where = `under "${match.heading}"`;
+  } else if (section) {
+    return { result: RESULT.NOT_DONE, evidence: `No "${section}" section in the description.` };
+  } else {
+    // No matching section: only items the agent added count, so old lists don't pass it.
+    have = Math.max(0, (after.bodyItems || 0) - (before.bodyItems || 0));
+    where = 'added to the description';
+  }
+  const found = `${have} list item${have === 1 ? '' : 's'} ${where}`;
+  if (have < min) return { result: RESULT.NOT_DONE, evidence: `${cap(found)}; at least ${min} ${noun} asked for.` };
+  if (check.tagged) return { result: RESULT.VERIFIED, evidence: `${cap(found)}.` };
+  return { result: RESULT.CANT_VERIFY, evidence: `${cap(found)}, so the count is met. A person should check they are the ${noun} asked for.`, partial: true };
+}
+
+/** "Covers each of Jest, Vitest and Mocha": every name must appear outside the criteria. */
+function mentionsAllCheck(check, after) {
+  const body = norm(after.bodyText ?? after.descriptionText);
+  const missing = check.values.filter((v) => !body.includes(norm(v)));
+  if (missing.length) return { result: RESULT.NOT_DONE, evidence: `The description doesn't mention ${missing.map((m) => `"${m}"`).join(', ')}.` };
+  const all = check.values.map((v) => `"${v}"`).join(', ');
+  if (check.tagged) return { result: RESULT.VERIFIED, evidence: `The description mentions ${all}.` };
+  return { result: RESULT.CANT_VERIFY, evidence: `The description mentions ${all}. A person should check each is covered as asked.`, partial: true };
+}
+
+function headingMatches(heading, target) {
+  const h = norm(heading).replace(/s\b/g, '');
+  const t = norm(target).replace(/s\b/g, '');
+  return Boolean(t) && (h === t || h.includes(t) || t.split(' ').some((w) => w.length > 3 && h.split(' ').includes(w)));
+}
+
+const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+
 function valueCheck(name, expected, beforeValue, afterValue) {
   if (norm(afterValue) === norm(expected)) {
     const note = norm(beforeValue) === norm(expected) ? 'was already' : 'is now';
@@ -68,11 +165,15 @@ function valueCheck(name, expected, beforeValue, afterValue) {
 // Text an agent leaves instead of content: "(Add release notes here)", "[Insert timeline details here]", "TBD".
 const PLACEHOLDER = /\b(insert|add|enter|fill in|put|write|describe)\b[^.]{0,40}\bhere\b|\b(tbd|todo|to do|to be (added|determined|confirmed|completed)|lorem ipsum|placeholder|coming soon)\b|^\W*(n\/?a|none|-+|\.+)\W*$/i;
 
+// Text that promises the content later instead of giving it: "will be documented by the team once the approach is agreed".
+const DEFERRAL = /\b(will|to) be (documented|added|provided|updated|written|completed|filled in|shared|confirmed|determined|defined|decided|drafted|finali[sz]ed|agreed)\b|\bonce\b[^.]{0,60}\b(agreed|decided|confirmed|available|finali[sz]ed|approved)\b|\b(details|content|more) to (follow|come)\b|\bto follow\b|\bpending (review|input|confirmation|details|decision|approval)\b|\bnot yet (available|known|decided|defined|written|documented)\b|\b(awaiting|waiting (for|on)) (input|details|confirmation|approval|the team)\b/i;
+
 /** Why a section's text doesn't count as content, or null when it does. */
 export function emptySectionReason(text) {
   const value = (text || '').replace(/\s+/g, ' ').trim();
   if (!value) return 'is empty';
   if (value.length <= 160 && PLACEHOLDER.test(value)) return `holds only a placeholder: "${value.slice(0, 80)}"`;
+  if (value.length <= 200 && DEFERRAL.test(value)) return `only says it will be filled in later: "${value.slice(0, 80)}"`;
   return null;
 }
 
@@ -102,8 +203,15 @@ function mentionsCheck(phrase, before, after, ctx) {
     return { result: RESULT.VERIFIED, evidence: was ? `The description already mentioned "${phrase}".` : `The description now mentions "${phrase}".` };
   }
   // A "done" message that repeats the criterion is a claim, not the work.
-  const comment = workComments(after, ctx).find((c) => norm(c.text).includes(target));
+  const comments = workComments(after, ctx).filter((c) => norm(c.text).includes(target));
+  const comment = comments.find((c) => !saysNotDone(c.text));
+  if (comment && !ctx.agentIds) {
+    return { result: RESULT.CANT_VERIFY, evidence: `A comment mentions "${phrase}", but Claimcheck can't tell who wrote it: "${clip(comment.text)}". A person should check.` };
+  }
   if (comment) return { result: RESULT.VERIFIED, evidence: `An agent comment mentions "${phrase}".` };
+  if (comments.length) {
+    return { result: RESULT.NOT_DONE, evidence: `The agent's comment says it did not do this: "${clip(comments[0].text)}".` };
+  }
   return { result: RESULT.NOT_DONE, evidence: `"${phrase}" is not in the description (outside the acceptance criteria) or in the agent's comments.` };
 }
 
@@ -165,6 +273,12 @@ function countCheck(kind, beforeCount, afterCount) {
 function commentCheck(phrase, after, ctx, needsPerson = false) {
   const comments = workComments(after, ctx);
   const hit = phrase ? comments.find((c) => norm(c.text).includes(norm(phrase))) : comments[0];
+  if (hit && saysNotDone(hit.text)) {
+    return { result: RESULT.CANT_VERIFY, evidence: `The comment says the work wasn't done: "${clip(hit.text)}". A person should check.` };
+  }
+  if (hit && !ctx.agentIds) {
+    return { result: RESULT.CANT_VERIFY, evidence: `A comment was posted, but Claimcheck can't tell who wrote it: "${clip(hit.text)}". A person should check.` };
+  }
   if (hit && needsPerson) {
     return { result: RESULT.CANT_VERIFY, evidence: `Agent posted a comment: "${hit.text.slice(0, 160)}". A person should check it says what was asked.` };
   }
@@ -179,10 +293,18 @@ function workComments(state, ctx) {
 
 function agentComments(state, ctx) {
   const since = ctx.since ? Date.parse(ctx.since) : 0;
-  return state.comments.filter(
-    (c) => (!ctx.agentIds || ctx.agentIds.includes(c.authorId)) && Date.parse(c.created || 0) >= since,
-  );
+  // Start work: Jira credits the agent's comments to the person, so only comments made while the session ran count.
+  const until = ctx.until ? Date.parse(ctx.until) : Infinity;
+  return state.comments.filter((c) => {
+    const at = Date.parse(c.created || 0);
+    return (!ctx.agentIds || ctx.agentIds.includes(c.authorId)) && at >= since && at <= until;
+  });
 }
+
+// An agent saying it could not do the work: "I could not find any information about X, so I left it out".
+const NOT_DONE_TEXT = /\b(could ?n[o']t|can ?n[o']t|can't|cannot|unable to|(was|were|am) ?n[o']t able|did ?n[o']t|do ?n[o']t have|does ?n[o']t have|no (information|details|data|access)|not (found|available|provided)|left (it |this |that |them )?out|skipp(ed|ing)|need (more|the|further) (details|information|input)|please (provide|share|confirm|send))\b/i;
+export const saysNotDone = (text) => NOT_DONE_TEXT.test(String(text || '').replace(/[’]/g, "'"));
+const clip = (text) => { const t = String(text || '').replace(/\s+/g, ' ').trim(); return t.length > 160 ? `${t.slice(0, 160)}…` : t; };
 
 const NO_DEV = 'Jira has no development information for this ticket. Connect GitHub, Bitbucket or GitLab to Jira so pull requests and builds show up.';
 

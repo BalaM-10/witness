@@ -700,3 +700,78 @@ describe('re-check uses the current rules', () => {
     expect(fresh.criteria[0].result).not.toBe('cant_verify');
   });
 });
+
+describe('Done gate and a new agent session (fourth review)', () => {
+  it('blocks Done on a checked ticket when the agent starts again, until that work is checked', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const key = first.key;
+    const issue = db.issues.get(key);
+    const marker = (eventType, sessionId, at) => issue.changelog.push({
+      created: new Date(at).toISOString(),
+      author: { accountId: PERSON_ID },
+      items: [{ field: 'AgentSession', to: JSON.stringify({ v: 1, eventType, sessionId, agentAccountId: AGENT_ID, authorAccountId: PERSON_ID }) }],
+    });
+    marker('STARTED', 's1', Date.now() - 10000);
+    marker('COMPLETED', 's1', Date.now() - 9000);
+    db.kv.set(`receipt:${key}`, { issueKey: key, verdict: 'verified', agent: { id: AGENT_ID, sessionId: 's1' }, override: null, counts: {}, checkedAt: new Date(Date.now() - 8000).toISOString() });
+    expect((await validateDone({ issue: { key } })).result).toBe(true);
+
+    marker('STARTED', 's2', Date.now());
+    const blocked = await validateDone({ issue: { key } });
+    expect(blocked.result).toBe(false);
+    expect(blocked.errorMessage).toMatch(/started working on this ticket again/);
+  });
+});
+
+describe('a person corrects how a criterion was read (Day 2)', () => {
+  it('saves the rule with who set it, re-checks checked work, and keeps it for the next agent', async () => {
+    const { setCriterionRule } = await import('../../src/backend/services/jobs.js');
+    const { criterionKey } = await import('../../src/backend/core/contract.js');
+    const [first] = await createDemoTickets('KAN');
+    const key = first.key;
+    await runTestAgent(key);
+    const before = db.kv.get(`receipt:${key}`);
+    const target = before.criteria.find((c) => c.result === 'verified') || before.criteria[0];
+    const ck = criterionKey(target);
+
+    const receipt = await setCriterionRule(key, ck, 'person', PERSON_ID);
+    expect(db.kv.get(`rules:${key}`)[ck]).toMatchObject({ tag: 'person', by: PERSON_ID });
+    const row = receipt.criteria.find((c) => criterionKey(c) === ck);
+    expect(row.result).toBe('cant_verify');
+    expect(row.ruleBy).toBe(PERSON_ID);
+    expect(db.kv.get(`job:${key}`).history.some((h) => h.event === 'rule' && h.by === PERSON_ID)).toBe(true);
+
+    const back = await setCriterionRule(key, ck, '', PERSON_ID);
+    expect(db.kv.get(`rules:${key}`)[ck]).toBeUndefined();
+    expect(back.criteria.find((c) => criterionKey(c) === ck).ruleBy).toBeUndefined();
+  });
+});
+
+describe('one-tap answers on "can\'t verify" (Day 3)', () => {
+  it('a person answers each undecided criterion; the receipt and gate follow, and Undo puts it back', async () => {
+    const { confirmCriterion } = await import('../../src/backend/services/jobs.js');
+    const { criterionKey } = await import('../../src/backend/core/contract.js');
+    const tickets = await createDemoTickets('KAN');
+    let key; let receipt;
+    for (const t of tickets) {
+      await runTestAgent(t.key);
+      const r = db.kv.get(`receipt:${t.key}`);
+      if (r.criteria.some((c) => c.result === 'cant_verify')) { key = t.key; receipt = r; break; }
+    }
+    expect(key).toBeTruthy();
+    const open = receipt.criteria.filter((c) => c.result === 'cant_verify');
+    let after;
+    for (const c of open) after = await confirmCriterion(key, criterionKey(c), true, PERSON_ID);
+    const answered = after.criteria.filter((c) => c.confirmedBy === PERSON_ID);
+    expect(answered).toHaveLength(open.length);
+    expect(after.counts.cantVerify).toBe(0);
+    expect(after.counts.byPerson).toBe(open.length);
+    expect(db.kv.get(`job:${key}`).history.some((h) => h.event === 'confirmed')).toBe(true);
+
+    const undone = await confirmCriterion(key, criterionKey(open[0]), null, PERSON_ID);
+    expect(undone.counts.cantVerify).toBe(1);
+
+    const ruled = after.criteria.find((c) => !c.confirmedBy);
+    if (ruled) await expect(confirmCriterion(key, criterionKey(ruled), true, PERSON_ID)).rejects.toThrow(/decided this criterion by rule/);
+  });
+});

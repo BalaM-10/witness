@@ -3,6 +3,7 @@
  */
 import { RESULT } from './checks.js';
 import { assessContract, coverageLine } from './quality.js';
+import { findField } from './fields.js';
 
 export const VERDICT = {
   VERIFIED: 'verified',          // every criterion verified, no open damage
@@ -25,6 +26,7 @@ export function buildReceipt({ job, results, damage, claim, checkedAt }) {
     cantVerify: results.filter((r) => r.result === RESULT.CANT_VERIFY).length,
     damage: damage.filter((d) => d.byAgent && !d.restored).length,
     total: results.length,
+    byPerson: results.filter((r) => r.confirmedBy).length,
   };
   const criteria = results.map((r) => ({
     ...r,
@@ -49,6 +51,27 @@ export function buildReceipt({ job, results, damage, claim, checkedAt }) {
     override: job.override || null,
     checkedAt,
   };
+}
+
+/**
+ * A person's answer on a criterion the rules couldn't decide. It applies only
+ * while the evidence is the same as when the person answered: if the ticket
+ * changed, the criterion goes back to the person.
+ */
+export function applyConfirmations(results, confirmations = {}, keyOf) {
+  return results.map((r) => {
+    if (r.result !== RESULT.CANT_VERIFY) return r;
+    const answer = confirmations[keyOf(r)];
+    if (!answer || answer.evidence !== hashText(r.evidence)) return r;
+    return {
+      ...r,
+      result: answer.ok ? RESULT.VERIFIED : RESULT.NOT_DONE,
+      evidence: `${r.evidence} ${answer.ok ? 'A person confirmed it is done.' : 'A person said it is not done.'}${answer.note ? ` Note: "${answer.note}"` : ''}`,
+      confirmedBy: answer.by,
+      confirmedAt: answer.at,
+      confirmedOk: answer.ok,
+    };
+  });
 }
 
 export function verdictFor(counts) {
@@ -79,6 +102,11 @@ export function gateDecision(receipt, live = {}) {
     if (live.agentRunning) return { allow: false, message: `Claimcheck: an AI agent is still working on this ticket. Wait for it to finish, then open the Claimcheck panel on this ticket.` };
     if (live.agentSeen) return { allow: false, message: `Claimcheck: an AI agent worked on this ticket and its work has not been checked yet. ${open}; it checks the work when it opens.` };
     return { allow: true, message: null };
+  }
+  if (live.newSession) {
+    return live.newSession.running
+      ? { allow: false, message: `Claimcheck: an AI agent started working on this ticket again and is still working. Wait for it to finish, then open the Claimcheck panel on this ticket.` }
+      : { allow: false, message: `Claimcheck: an AI agent worked on this ticket again after it was checked, and that work has not been checked yet. ${open}; it checks the work when it opens.` };
   }
   if (receipt.override) return { allow: true, message: null };
   const changed = [...new Set([...(receipt.stale?.fields || []), ...(live.changed || [])])];
@@ -157,13 +185,31 @@ export function fingerprintOf(state, criteria = []) {
     attachments: hashText(sorted((state.attachments || []).map((a) => a.id)).join('|')),
     links: hashText(sorted(state.links).join('|')),
     status: watchesStatus ? (state.status || null) : null,
+    fields: fieldsHash(state, criteria),
   };
+}
+
+/** Hash of the Jira fields the criteria name ("set the due date", "don't change the assignee"), or null. */
+function fieldsHash(state, criteria) {
+  const named = new Set();
+  const walk = (check) => {
+    if (!check) return;
+    if ((check.type === 'field' || check.type === 'unchanged') && !['priority', 'status', 'labels', 'description'].includes(check.field)) named.add(check.field);
+    (check.parts || []).forEach(walk);
+  };
+  criteria.forEach((c) => walk(c.check));
+  if (!named.size) return null;
+  const values = [...named].sort().map((f) => {
+    const name = findField(state.fieldNames || [], f);
+    return `${f}=${name ? (state.fields?.[name] || '') : ''}`;
+  });
+  return hashText(values.join('|'));
 }
 
 /** Names of fingerprint fields that differ between then and now. */
 export function fingerprintChanges(then, now) {
   if (!then || !now) return [];
-  return Object.keys(then).filter((k) => then[k] !== null && then[k] !== now[k]);
+  return Object.keys(then).filter((k) => then[k] != null && then[k] !== now[k]);
 }
 
 /**

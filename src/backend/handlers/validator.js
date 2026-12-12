@@ -16,22 +16,33 @@ import { loadIssueState } from '../services/issueState.js';
 import { gateDecision, GATE_ERROR_MESSAGE, VERDICT, fingerprintOf, fingerprintChanges } from '../core/receipt.js';
 import { noteGateRan } from '../services/gateWatch.js';
 
-const FIELD_NAMES = { description: 'description', labels: 'labels', priority: 'priority', attachments: 'attachments', links: 'links', status: 'status' };
+const FIELD_NAMES = { description: 'description', labels: 'labels', priority: 'priority', attachments: 'attachments', links: 'links', status: 'status', fields: 'fields named in the criteria' };
 
 export async function liveGateInput(issueKey, receipt, { ignoreStatus = false } = {}) {
+  const { sessions } = await readSessions(issueKey);
+  const latest = sessions[sessions.length - 1];
   if (!receipt) {
-    const { sessions } = await readSessions(issueKey);
-    const latest = sessions[sessions.length - 1];
     return { agentSeen: sessions.length > 0, agentRunning: Boolean(latest && !latest.endedAt) };
   }
+  const live = {};
+  // An agent started again after this check: its new work is not covered by the receipt.
+  if (isNewerSession(latest, receipt)) live.newSession = { running: !latest.endedAt };
   if (receipt.verdict === VERDICT.VERIFIED && !receipt.override && receipt.fingerprint) {
     const { state } = await loadIssueState(issueKey);
     const then = ignoreStatus ? { ...receipt.fingerprint, status: null } : receipt.fingerprint;
-    const criteria = then.status ? [{ check: { type: 'status' } }] : [];
-    const changed = fingerprintChanges(then, fingerprintOf(state, criteria)).map((k) => FIELD_NAMES[k] || k);
-    return { changed };
+    const criteria = [...(receipt.criteria || []), ...(then.status ? [{ check: { type: 'status' } }] : [])];
+    live.changed = fingerprintChanges(then, fingerprintOf(state, criteria)).map((k) => FIELD_NAMES[k] || k);
   }
-  return {};
+  return live;
+}
+
+/** True when the newest agent session on the ticket is not the one the receipt checked. */
+export function isNewerSession(latest, receipt) {
+  if (!latest) return false;
+  const checked = receipt.agent?.sessionId;
+  if (checked) return latest.sessionId !== checked;
+  // A receipt from an agent with its own account or a person: only a session started after it counts.
+  return Boolean(latest.startedAt && receipt.checkedAt && new Date(latest.startedAt).getTime() > new Date(receipt.checkedAt).getTime());
 }
 
 export async function validateDone(args) {

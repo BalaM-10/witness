@@ -4,7 +4,7 @@
  * section, or from its checklist when there is no such section.
  * Each criterion gets a deterministic check when one can be recognised.
  */
-import { topBlocks, nodeText, listItems, docText } from './adf.js';
+import { topBlocks, nodeText, listItems, docText, itemCount } from './adf.js';
 
 const SECTION_TITLE = /^(acceptance criteria|definition of done|done when)\b/i;
 
@@ -55,6 +55,14 @@ export function textOutsideCriteria(descriptionDoc) {
   return docText({ type: 'doc', version: 1, content: kept });
 }
 
+/** List items and table rows in the description, outside the acceptance criteria. */
+export function itemsOutsideCriteria(descriptionDoc) {
+  const blocks = topBlocks(descriptionDoc);
+  const range = sectionRange(blocks);
+  const kept = range ? [...blocks.slice(0, range[0]), ...blocks.slice(range[1])] : blocks.filter((b) => b.type !== 'taskList');
+  return kept.reduce((n, b) => n + itemCount(b), 0);
+}
+
 function cleanText(value) {
   return value.replace(/\[check:[^\]]*\]/gi, '').replace(/\s+/g, ' ').trim();
 }
@@ -68,7 +76,7 @@ function cleanText(value) {
 export function inferCheck(raw) {
   const value = raw.trim();
   const tag = value.match(/\[check:\s*([^\]]+)\]/i);
-  if (tag) return parseTag(tag[1].trim());
+  if (tag) return tagCheck(tag[1].trim());
 
   // Jira fields, often several in one criterion ("Labels include X and Y,
   // priority raised to High, and status moved to In Progress"). Every part
@@ -90,6 +98,11 @@ export function inferCheck(raw) {
     || value.match(/\bsection\s+(?:called|named|titled)\s+["'`“]([^"'`”]{2,80})["'`”]/i)
     || value.match(/\bheading\s+["'`“]([^"'`”]{2,80})["'`”]/i);
   if (m) return { type: 'section', value: m[1].trim() };
+
+  const counted = countCheck(value);
+  if (counted) return counted;
+  const each = eachOfCheck(value);
+  if (each) return each;
 
   m = value.match(/\b(?:mention|include|state|document|note|list|explain)s?\b[^"'`“]*["'`“]([^"'`”]{2,120})["'`”]/i);
   if (m) return { type: 'mentions', value: m[1].trim() };
@@ -127,8 +140,13 @@ function labelNames(list) {
 }
 
 /** The Jira field requirements in one criterion: labels, priority, status, a link to a named issue. */
-export function fieldChecks(value) {
+export function fieldChecks(input) {
   const parts = [];
+  // "Remove the label stale": the label must be gone. Read the removal clause first,
+  // then read the rest of the criterion as usual.
+  const { removed, rest } = labelRemovals(input);
+  parts.push(...removed);
+  const value = rest;
   // A name right after the word: Add the label "payments", label it hotfix.
   const named = value.match(/\blabel(?:s|led)?(?: it)?(?: with)?\s+((?:["'`“‘][^"'`”’]{1,60}["'`”’](?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*))+)/i)
     || value.match(/\b(?:add|apply)\w*\s+(?:the\s+)?label(?:s)?\s+([\w.-]+)\b/i);
@@ -152,7 +170,92 @@ export function fieldChecks(value) {
   if (m) parts.push({ type: 'status', value: m[1].trim() });
   m = value.match(/\blinked?\s+(?:this\s+(?:ticket|issue)\s+)?(?:to|with)\s+(?:the\s+)?(?:epic|issue|ticket|story)?\s*([A-Z][A-Z0-9]+-\d+)\b/);
   if (m) parts.push({ type: 'issue_link', value: m[1] });
+  parts.push(...unchangedChecks(value), ...namedFieldChecks(value));
   return parts;
+}
+
+// Jira fields a criterion may name without quotes. Priority, status and labels have their own rules.
+const FIELD_NAMES = ['assignee', 'due date', 'story points', 'story point estimate', 'fix versions?', 'components?', 'sprint', 'reporter',
+  'severity', 'team', 'resolution', 'start date', 'target start', 'target end', 'urgency', 'impact', 'affects versions?', 'original estimate', 'environment', 'summary', 'title'];
+const FIELD = `(${FIELD_NAMES.join('|')}|["“][^"”]{2,40}["”])`;
+const VALUE_END = '(?=\\s*[.;](?:\\s|$)|\\s*;|,\\s|\\s+and\\s+(?:then\\s+)?(?:set|add|move|link|change|update|raise|lower|assign|remove)\\b|\\s+(?:so|when|once|before)\\b|$)';
+const SET_FIELD = new RegExp(`\\b(?:set|change|update|raise|lower|move|put)\\s+(?:the\\s+|its\\s+)?${FIELD}\\s+(?:field\\s+)?(?:to|as)\\s+["“]?(.+?)["”]?${VALUE_END}`, 'i');
+const FIELD_IS = new RegExp(`\\b${FIELD}\\s+(?:field\\s+)?(?:is|are|should be|must be|is set to|set to|changed to|updated to|equals?)\\s+["“]?(.+?)["”]?${VALUE_END}`, 'i');
+const ASSIGN = /\b[Aa]ssign(?:ed)?\s+(?:it\s+|this\s+|the\s+(?:ticket|issue|work item|story|bug)\s+)?to\s+["“]?([A-Z][\w.'-]*(?:\s[A-Z][\w.'-]*)?)["”]?(?=\s*[.,;]|\s+and\b|\s+for\b|$)/;
+const unquote = (s) => s.replace(/^["“]|["”]$/g, '').trim();
+const fieldName = (s) => { const f = unquote(s).toLowerCase(); return f === 'title' ? 'summary' : f; };
+
+/** "Set the due date to Dec 20", "Story points set to 5", "Assign it to Priya". */
+function namedFieldChecks(value) {
+  const parts = [];
+  const m = value.match(SET_FIELD) || value.match(FIELD_IS);
+  if (m && !/\bnot\b/i.test(m[0])) parts.push({ type: 'field', field: fieldName(m[1]), value: unquote(m[2]) });
+  const a = !parts.some((p) => p.field === 'assignee') && value.match(ASSIGN);
+  if (a && !/^(the|a|an|me|you|it|this|that|agent|ai)$/i.test(a[1])) parts.push({ type: 'field', field: 'assignee', value: a[1] });
+  return parts;
+}
+
+const KEEP_FIELDS = `(priority|status|labels?|description|${FIELD_NAMES.join('|')}|["“][^"”]{2,40}["”])`;
+const DONT_CHANGE = new RegExp(`\\b(?:do not|don't|must not|should not|shouldn't|never|without)\\s+(?:change|changing|modify|modifying|touch|touching|edit|editing|alter|altering|update|updating|remove|removing)\\s+(?:the\\s+|its\\s+|any\\s+|existing\\s+)*${KEEP_FIELDS}`, 'gi');
+const KEEP = new RegExp(`\\b(?:keep|leave)\\s+(?:the\\s+|its\\s+|existing\\s+)*${KEEP_FIELDS}\\s+(?:unchanged|as (?:it is|they are|is)|the same|alone|untouched)`, 'gi');
+const STAYS = new RegExp(`\\b${KEEP_FIELDS}\\s+(?:stays|remains|is left|must stay|must remain|should stay|should remain)\\s+(?:unchanged|the same|as (?:it is|is)|untouched)`, 'gi');
+
+/** "Do not change the priority", "keep the labels as they are": the field must be as it was before. */
+function unchangedChecks(value) {
+  const found = [];
+  for (const re of [DONT_CHANGE, KEEP, STAYS]) {
+    for (const m of value.matchAll(re)) found.push(fieldName(m[1]).replace(/^label$/, 'labels'));
+  }
+  return [...new Set(found)].map((field) => ({ type: 'unchanged', field }));
+}
+
+const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const AT_LEAST = /\b(?:at least|a minimum of|minimum of|no fewer than)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+([a-z][a-z -]{1,30}?)(?:\s+(?:in|under|to)\s+(?:the\s+)?["“]?([^"”,.;]{2,50}?)["”]?(?:\s+section)?)?(?=\s*[.,;]|\s+(?:and|with|that|each|for|so)\b|$)/i;
+
+/** "List at least 3 risks", "at least two steps under Rollback": a count of list items or table rows. */
+export function countCheck(value) {
+  const m = value.match(AT_LEAST);
+  if (!m) return null;
+  const min = /^\d+$/.test(m[1]) ? +m[1] : NUMBER_WORDS[m[1].toLowerCase()];
+  return { type: 'count', min, noun: m[2].trim(), section: m[3] ? m[3].trim() : null };
+}
+
+/** "Covers each of Jest, Vitest and Mocha", "compare Jest, Vitest and Mocha": every name must appear. */
+export function eachOfCheck(value) {
+  const m = value.match(/\b(?:each of|every one of|all of|[Cc]ompar(?:e|es|ing)|[Cc]overing|[Cc]overs?)\s+((?:["“]?[A-Z0-9][\w.+#-]*(?:\s[A-Z0-9][\w.+#-]*)?["”]?)(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s+(?:vs\.?|versus|or)\s+)(?:["“]?[A-Z0-9][\w.+#-]*(?:\s[A-Z0-9][\w.+#-]*)?["”]?(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s+(?:vs\.?|versus|or)\s+)?)+)/);
+  if (!m) return null;
+  const names = m[1].split(/\s*,\s*(?:and\s+)?|\s+and\s+|\s+(?:vs\.?|versus|or)\s+/).map(unquote).filter(Boolean);
+  return names.length >= 2 ? { type: 'mentions_all', values: names } : null;
+}
+
+const REMOVE_VERB = '(?:remove[sd]?|removing|delete[sd]?|deleting|drop(?:s|ped|ping)?|clear(?:s|ed|ing)?|strip(?:s|ped|ping)?|untag(?:s|ged|ging)?|take off|takes off|taken off|get rid of)';
+const REMOVAL_CLAUSE = new RegExp(`\\b${REMOVE_VERB}\\s+(?:the\\s+|any\\s+|both\\s+)?(?:labels?\\s+)?(.+?)(?:\\s+labels?)?(?:\\s+(?:from|on|off)\\s+(?:the|this)\\s+(?:ticket|issue|work item))?(?=\\s*[,;.]|\\s+and\\s+(?:then\\s+)?(?:add|apply|set|raise|change|move|link|update)\\b|$)`, 'i');
+const PASSIVE_REMOVAL = /["'`“‘]?([\w.-]+)["'`”’]?\s+labels?\s+(?:is|are|has been|have been|was|were)\s+(?:removed|deleted|dropped|cleared|taken off)/i;
+
+/** "Remove the label stale", "the 'wip' label is removed": labels that must be gone, and the criterion without that clause. */
+function labelRemovals(value) {
+  if (!/\blabels?\b/i.test(value)) return { removed: [], rest: value };
+  const passive = value.match(PASSIVE_REMOVAL);
+  if (passive) {
+    return { removed: [{ type: 'label_absent', value: passive[1] }], rest: value.replace(passive[0], ' ') };
+  }
+  const m = value.match(REMOVAL_CLAUSE);
+  if (!m || !/\blabels?\b/i.test(m[0])) return { removed: [], rest: value };
+  const names = labelNames(m[1].replace(/\blabels?\b/gi, ' ').trim());
+  const removed = names ? names.map((name) => ({ type: 'label_absent', value: name })) : [{ type: 'unknown', about: 'labels' }];
+  return { removed, rest: value.replace(m[0], ' ') };
+}
+
+/** Labels a criterion asks to remove, so their removal is not reported as damage. */
+export function labelsToRemove(criteria) {
+  const out = [];
+  const walk = (check) => {
+    if (!check) return;
+    if (check.type === 'label_absent') out.push(check.value.toLowerCase());
+    if (check.type === 'all') (check.parts || []).forEach(walk);
+  };
+  (criteria || []).forEach((c) => walk(c.check));
+  return out;
 }
 
 /** A file name or type the attachment must match: a quoted name, or an extension such as .pdf. */
@@ -161,6 +264,35 @@ function attachmentTarget(value) {
   if (quoted) return quoted[1].trim();
   const ext = value.match(/(?:^|\s)\.?(pdf|png|jpe?g|csv|xlsx?|docx?|txt|log|zip|json|html)\b/i);
   return ext ? `.${ext[1].toLowerCase()}` : null;
+}
+
+/** A rule written as tag text, "label payments" or several joined with ";" (all must pass). */
+export function tagCheck(body) {
+  const parts = String(body || '').split(/\s*;\s*/).filter(Boolean).map((p) => parseTag(p.trim()));
+  if (!parts.length) return { type: 'unknown', person: true };
+  return parts.length === 1 ? parts[0] : { type: 'all', parts };
+}
+
+/** Stable key for a criterion's wording, so a person's rule stays with it. */
+export function criterionKey(criterion) {
+  const text = String(criterion.raw || criterion.text || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
+}
+
+/** Applies rules a person set on this ticket ({ key: tag text }) over the rules Claimcheck read. */
+export function applyRuleEdits(contract, edits) {
+  if (!contract || !edits || !Object.keys(edits).length) return contract;
+  return {
+    ...contract,
+    criteria: contract.criteria.map((c) => {
+      const edit = edits[criterionKey(c)];
+      if (edit === undefined || edit === null) return c;
+      const tag = typeof edit === 'string' ? edit : edit.tag;
+      return { ...c, check: tagCheck(tag), ruleBy: typeof edit === 'string' ? 'person' : (edit.by || 'person'), ruleAt: edit.at || null };
+    }),
+  };
 }
 
 function parseTag(body) {
@@ -172,9 +304,24 @@ function parseTag(body) {
     case 'section': return { type: 'section', value: arg };
     case 'mentions': return { type: 'mentions', value: arg };
     case 'status': return { type: 'status', value: arg };
-    case 'link': return { type: 'link' };
+    case 'link': return /^[A-Z][A-Z0-9]+-\d+$/.test(arg) ? { type: 'issue_link', value: arg } : { type: 'link' };
     case 'attachment': return { type: 'attachment', value: arg || null };
     case 'comment': return { type: 'comment', value: arg || null };
+    case 'no-label': case 'nolabel': return { type: 'label_absent', value: arg };
+    case 'field': {
+      const f = arg.match(/^["“]?([^"”=]+?)["”]?\s*(?:=|\bto\b)\s*["“]?(.+?)["”]?$/i);
+      return f ? { type: 'field', field: f[1].trim().toLowerCase(), value: f[2].trim() } : { type: 'unknown' };
+    }
+    case 'unchanged': return arg ? { type: 'unchanged', field: arg.toLowerCase() } : { type: 'unknown' };
+    case 'count': {
+      const c = arg.match(/^(\d+)(?:\s+(?:in|under)\s+["“]?(.+?)["”]?)?$/i);
+      return c ? { type: 'count', min: +c[1], noun: 'items', section: c[2] || null, tagged: true } : { type: 'unknown' };
+    }
+    case 'each': {
+      const names = arg.split(/\s*,\s*/).map((x) => x.replace(/^["“]|["”]$/g, '').trim()).filter(Boolean);
+      return names.length ? { type: 'mentions_all', values: names, tagged: true } : { type: 'unknown' };
+    }
+    case 'person': return { type: 'unknown', person: true };
     case 'pr': return { type: 'pr_merged' };
     case 'build': return { type: 'build_passing' };
     default: return { type: 'unknown' };

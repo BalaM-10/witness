@@ -5,7 +5,7 @@
  */
 import { asApp, asUser, route } from '@forge/api';
 
-const ISSUE_FIELDS = 'summary,description,labels,priority,status,assignee,attachment,issuelinks,comment,project';
+const ISSUE_FIELDS = '*navigable,description,labels,priority,status,assignee,attachment,issuelinks,comment,project,parent';
 
 async function call(requester, path, options = {}) {
   const response = await requester.requestJira(path, {
@@ -23,7 +23,7 @@ async function call(requester, path, options = {}) {
 }
 
 export const jira = {
-  getIssue: (key) => call(asApp(), route`/rest/api/3/issue/${key}?fields=${ISSUE_FIELDS}`),
+  getIssue: (key) => call(asApp(), route`/rest/api/3/issue/${key}?fields=${ISSUE_FIELDS}&expand=names`),
 
   getRemoteLinks: (key) => call(asApp(), route`/rest/api/3/issue/${key}/remotelink`),
 

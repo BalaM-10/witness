@@ -5,11 +5,12 @@
 import Resolver from '@forge/resolver';
 import { jira } from '../services/jira.js';
 import { store } from '../services/store.js';
-import { getReceiptWithTally, verifyJob, restoreDamage, sendBackToAgent, overrideGate, startJob, refreshBaseline, isOpen } from '../services/jobs.js';
+import { getReceiptWithTally, verifyJob, restoreDamage, sendBackToAgent, overrideGate, startJob, refreshBaseline, isOpen, setCriterionRule, confirmCriterion } from '../services/jobs.js';
 import { runTestAgent, runTestAgentFix } from '../services/testAgent.js';
 import { createDemoTickets, adminState } from '../services/setup.js';
 import { gateDecision, needsConfirmation, IDENTITY } from '../core/receipt.js';
-import { readContract } from '../core/contract.js';
+import { readContract, applyRuleEdits, criterionKey } from '../core/contract.js';
+import { describeCheck, tagFor, RULE_HELP } from '../core/describe.js';
 import { assessContract } from '../core/quality.js';
 import { loadIssueState } from '../services/issueState.js';
 import { buildReport } from '../core/report.js';
@@ -48,10 +49,17 @@ async function panelView(key, receipt, { unreadable = 0 } = {}) {
   const detection = unreadable > 0
     ? `Jira's record of ${unreadable === 1 ? 'an agent session' : `${unreadable} agent sessions`} on this ticket is in a format Claimcheck can't read. Edits made in those sessions may be credited to the person who started them, so check this ticket by hand.`
     : null;
-  if (current) return { receipt: current, gate: gateDecision(current), confirm: needsConfirmation(current), detection };
+  if (current) {
+    return { receipt: { ...current, criteria: (current.criteria || []).map(withReading) }, gate: gateDecision(current), confirm: needsConfirmation(current), detection, ruleHelp: RULE_HELP };
+  }
   const { state } = await loadIssueState(key);
-  const contract = readContract(state.description);
-  return { receipt: null, contract, quality: assessContract(contract), gate: gateDecision(null), detection };
+  const contract = applyRuleEdits(readContract(state.description), await store.getRules(key));
+  return { receipt: null, contract: { ...contract, criteria: contract.criteria.map(withReading) }, quality: assessContract(contract), gate: gateDecision(null), detection, ruleHelp: RULE_HELP };
+}
+
+/** Adds how Claimcheck read the criterion, the rule as editable text, and its key. */
+function withReading(c) {
+  return { ...c, key: criterionKey(c), reading: describeCheck(c.check), tag: tagFor(c.check) };
 }
 
 resolver.define('getPanel', safe(async (req) => {
@@ -68,6 +76,23 @@ resolver.define('getPanel', safe(async (req) => {
     console.warn('[witness] session check skipped', e.message);
   }
   return panelView(key, null, { unreadable });
+}));
+
+resolver.define('setRule', safe(async (req) => {
+  const key = await requireEdit(req);
+  const { criterionKey: ck, tag } = req.payload || {};
+  if (!ck) throw new Error('No criterion given.');
+  const by = req.context?.accountId || null;
+  const receipt = await setCriterionRule(key, ck, String(tag || '').slice(0, 300), by);
+  return panelView(key, receipt ? await getReceiptWithTally(key) : null);
+}));
+
+resolver.define('confirmCriterion', safe(async (req) => {
+  const key = await requireEdit(req);
+  const { criterionKey: ck, ok, note } = req.payload || {};
+  if (!ck) throw new Error('No criterion given.');
+  await confirmCriterion(key, ck, ok === null ? null : Boolean(ok), req.context?.accountId || null, note);
+  return panelView(key, await getReceiptWithTally(key));
 }));
 
 resolver.define('recheck', safe(async (req) => {

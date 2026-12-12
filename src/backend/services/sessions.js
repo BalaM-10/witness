@@ -32,6 +32,7 @@ export async function jobForSession(issueKey, session, fallbackPersonId) {
     // The same agent picked the work up again (e.g. after a send-back): same check, next attempt.
     existing.agent.sessionId = session.sessionId;
     existing.status = 'working';
+    existing.endedAt = null;
     existing.history.push({ at: new Date().toISOString(), event: 'resumed', session: session.sessionId });
     await store.saveJob(existing);
     log(`${issueKey}: agent resumed in session ${session.sessionId}, attempt ${existing.attempt}`);
@@ -71,6 +72,8 @@ export async function checkEndedSessions(issueKey, { sessions, onFailed } = {}) 
   // Several edit events, an open panel and the sweep can all see the same end at once.
   if (!(await store.claimOnce(`session:${issueKey}:${latest.sessionId}`))) return [];
   const job = await jobForSession(issueKey, latest);
+  job.endedAt = new Date(latest.endedAt).toISOString();
+  await store.saveJob(job);
   const receipt = await verifyJob(issueKey, { claimText: sessionEndClaim(latest), source: 'session-end' });
   log(`${issueKey}: session ${latest.sessionId} ended (${latest.endedAs}), verdict ${receipt?.verdict}`);
   if (onFailed && receipt?.verdict === 'failed') await onFailed(issueKey, receipt, job);

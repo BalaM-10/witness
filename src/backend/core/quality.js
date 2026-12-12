@@ -32,7 +32,9 @@ export function assessContract(contract) {
       warnings.push({ id: c.id, text: c.text, reason: 'Very short. Check it says what you mean.' });
     }
   }
-  const checkable = criteria.filter((c) => c.check.type !== 'unknown').length;
+  const isPartial = (check) => ['count', 'mentions_all'].includes(check?.type) && !check.tagged;
+  const checkable = criteria.filter((c) => c.check.type !== 'unknown' && !isPartial(c.check)).length;
+  const partly = criteria.filter((c) => isPartial(c.check)).length;
   const vagueCount = warnings.filter((w) => w.reason.includes("can't be measured")).length;
 
   let level = QUALITY.OK;
@@ -40,12 +42,13 @@ export function assessContract(contract) {
   else if (checkable / total < 0.5 || vagueCount >= 2) level = QUALITY.WEAK;
   else if (checkable === total) level = QUALITY.STRONG;
 
-  return { level, total, checkable, needsPerson: total - checkable, warnings, message: messageFor(level, checkable, total) };
+  const percent = total ? Math.round((checkable / total) * 100) : 0;
+  return { level, total, checkable, partly, percent, needsPerson: total - checkable, warnings, message: messageFor(level, checkable, total, partly) };
 }
 
-function messageFor(level, checkable, total) {
+function messageFor(level, checkable, total, partly = 0) {
   if (level === QUALITY.NONE) return 'This ticket has no acceptance criteria, so Claimcheck has nothing to check.';
-  const base = `Claimcheck can check ${checkable} of ${total} criteria automatically.`;
+  const base = `Claimcheck can check ${checkable} of ${total} criteria automatically${partly ? ` and ${partly} in part` : ''}.`;
   if (level === QUALITY.WEAK) return `${base} The criteria are too vague for a green receipt to mean much. Make them specific, or add [check: ...] tags.`;
   if (level === QUALITY.STRONG) return base;
   return `${base} The rest go to a person.`;
@@ -54,7 +57,9 @@ function messageFor(level, checkable, total) {
 /** One line for the receipt: how much of the verdict rests on automatic checks. */
 export function coverageLine(counts) {
   if (!counts?.total) return 'No acceptance criteria to check.';
-  const auto = counts.total - counts.cantVerify;
+  const byPerson = counts.byPerson || 0;
+  const auto = counts.total - counts.cantVerify - byPerson;
   const people = counts.cantVerify ? `, ${counts.cantVerify} need${counts.cantVerify === 1 ? 's' : ''} a person` : '';
-  return `Checked automatically: ${auto} of ${counts.total}${people}.`;
+  const confirmed = byPerson ? `, ${byPerson} answered by a person` : '';
+  return `Checked automatically: ${auto} of ${counts.total}${confirmed}${people}.`;
 }

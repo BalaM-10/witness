@@ -34,6 +34,7 @@ Claimcheck also spots collateral damage: text overwritten, sections removed, lab
 - The background check every five minutes covers tickets Claimcheck has seen in the last 30 days, up to the 100 most recent. Older tickets are still checked when someone opens them, and the Done gate always reads the ticket's history itself, so it never depends on the background check.
 - The Done gate is a workflow rule that only a person can add. The project page shows whether it is on: it says so once the gate has run, and if an unverified ticket reaches Done anyway, Claimcheck marks it "Closed without verification" on the ticket and the project page.
 - The checks are rules over the ticket's text and fields. They prove structure, not meaning: a section with real-looking text under it passes, even if the text is wrong. That is why every receipt shows the evidence, and why anything the rules can't decide goes to a person.
+- During a Start work session, Jira credits the agent's comments to the person who started it, so a comment that person writes while the session runs is counted as the agent's.
 
 ## How it differs
 
@@ -56,9 +57,13 @@ A plain Rovo Studio agent was started with **Start work** on 30 everyday tickets
 
 ### Held-out test
 
-12 tickets (57 criteria) written by four other AI models, never shown Claimcheck, with the rules frozen first. Same agent, same no-coaching setup. The agent met 22 of 57 criteria and fully finished 1 ticket; Jira marked 6 sessions "complete", 5 of them not done. Claimcheck marked nothing Verified that wasn't done (0 false greens). The frozen rules read only 6 of the 57 criteria correctly and misread 5; after fixes (tuned on the same tickets) they read 16 with none misread. Details and per-criterion results: [infra/eval/HOLDOUT.md](infra/eval/HOLDOUT.md).
+12 tickets (57 criteria) written by four other AI models, never shown Claimcheck, with the rules frozen first. Same agent, same no-coaching setup. The agent met 22 of 57 criteria and fully finished 1 ticket; Jira marked 6 sessions "complete", 5 of them not done. Claimcheck marked nothing Verified that wasn't done (0 false greens). The frozen rules read only 6 of the 57 criteria correctly and misread 5; after fixes (tuned on the same tickets) they read 16 with none misread. A later outside review found four wordings outside this set that gave a wrong "Verified", and one Done-gate gap; all five are fixed and tested. Details and per-criterion results: [infra/eval/HOLDOUT.md](infra/eval/HOLDOUT.md).
 
 The app is deployed to Forge production for the pilot; it has no outside users yet.
+
+### Can the agent check itself?
+
+We gave a copy of the same agent Claimcheck's *Verify work* tool and told it to use it before finishing, then ran it on fresh copies of the 12 held-out tickets. Rovo's own debug log shows it called the tool in **0 of 12** sessions; in 2 it told the person the work had been verified anyway, and in 1 it moved its own ticket to Done. Asked directly in chat, the same agent calls the tool and gets the real receipt, so the tool works; the agent just didn't use it. A self-check is up to the agent. Claimcheck's check and the Done gate don't depend on it. Details: [infra/eval/SELFCHECK.md](infra/eval/SELFCHECK.md).
 
 ## Try it in two minutes
 
@@ -130,9 +135,18 @@ Add a heading called **Acceptance criteria** (or **Definition of done** / **Done
 | Move to In Review | the status |
 | The pull request is merged | a connected pull request is merged and none is still open (GitHub, Bitbucket or GitLab connected to Jira). If Jira can't say whether it was merged, a person decides |
 | CI build is passing | a connected build passed and none is failing |
+| Remove the label "stale" | the label is gone (removing it is not reported as damage) |
+| Set the due date to Dec 20 · Story points set to 5 · Assign it to Priya · Fix version is 2.5 | any Jira field by name, including custom fields (`Set "Customer impact" to High`) |
+| Do not change the priority · Keep the labels as they are | the field is the same as before the agent started |
+| List at least 3 risks | at least 3 list items or table rows under a matching section (or newly added). Too few is **not done**; enough goes to a person, because a count proves the shape, not that the items are right |
+| Pros and cons for each of Jest, Vitest and Mocha | every name appears. Missing one is **not done**; all present goes to a person |
 | Make sure the wording is clear | **can't verify**: a person decides |
 
-To be exact, add a tag such as `[check: label payments]` or `[check: section "Rollback plan"]`.
+**Check the reading before the agent starts.** The panel shows how Claimcheck read each criterion ("Read as: Label "payments" is on the ticket") and a checkable score for the ticket. If a reading is wrong, click **Change rule** and type the rule, for example `label payments`, `field Due date = Dec 20`, `count 3 in Risks` or `person`. The rule is saved for that ticket with who set it and when, and work already checked is checked again.
+
+**Answer what the rules can't decide.** A criterion marked **can't verify** shows its evidence with **Done** and **Not done** buttons. The answer is recorded with who gave it and when, the receipt shows "answered by a person", and once every criterion is settled the Done gate follows the result. If the ticket changes after the answer, so the evidence is no longer what the person saw, the criterion goes back to them.
+
+You can also write the rule into the criterion as a tag, such as `[check: label payments]` or `[check: section "Rollback plan"]`.
 
 ## Rovo and outside agents
 

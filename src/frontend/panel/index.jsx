@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   xcss, Box, Button, ButtonGroup, Heading, Inline, Lozenge, SectionMessage, Spinner,
-  Stack, Strong, Text, TextArea, User,
+  Stack, Strong, Text, TextArea, Textfield, User,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -68,8 +68,59 @@ function CriteriaQuality({ quality, compact }) {
   );
 }
 
-function Criterion({ item }) {
-  const ui = RESULT_UI[item.result] || RESULT_UI.pending;
+/** How Claimcheck read one criterion, with a way to correct the rule. */
+function Reading({ item, help, busy, run }) {
+  const [editing, setEditing] = useState(false);
+  const [tag, setTag] = useState(item.tag || '');
+  if (!item.key) return null;
+  return (
+    <Stack space="space.050">
+      <Inline space="space.075" alignBlock="center">
+        <Text size="small" color="color.text.subtlest">{item.ruleBy ? 'Rule set by a person:' : 'Read as:'} {item.reading}</Text>
+        <Button appearance="subtle" spacing="compact" isDisabled={!!busy} onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Change rule'}</Button>
+      </Inline>
+      {item.ruleBy && item.ruleBy !== 'person' && (
+        <Inline space="space.050" alignBlock="center"><Text size="small" color="color.text.subtlest">Set by</Text><User accountId={item.ruleBy} /></Inline>
+      )}
+      {editing && (
+        <Stack space="space.050">
+          <Textfield defaultValue={item.tag || ''} placeholder="e.g. label payments" onChange={(e) => setTag(e.target.value)} />
+          <Text size="small" color="color.text.subtlest">{help}. Leave empty to go back to how Claimcheck reads the wording. Separate several rules with ";" (all must pass).</Text>
+          <Inline space="space.100">
+            <Button appearance="primary" isDisabled={!!busy} onClick={() => { run('setRule', { criterionKey: item.key, tag }); setEditing(false); }}>Save rule</Button>
+            {item.ruleBy && <Button appearance="subtle" isDisabled={!!busy} onClick={() => { run('setRule', { criterionKey: item.key, tag: '' }); setEditing(false); }}>Use Claimcheck's reading</Button>}
+          </Inline>
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
+/** Yes / No for a criterion the rules couldn't decide, and who answered. */
+function Answer({ item, busy, run }) {
+  if (item.confirmedBy) {
+    return (
+      <Inline space="space.075" alignBlock="center">
+        <Text size="small" color="color.text.subtle">{item.confirmedOk ? 'Confirmed done by' : 'Marked not done by'}</Text>
+        <User accountId={item.confirmedBy} />
+        <Button appearance="subtle" spacing="compact" isDisabled={!!busy} onClick={() => run('confirmCriterion', { criterionKey: item.key, ok: null })}>Undo</Button>
+      </Inline>
+    );
+  }
+  if (item.result !== 'cant_verify') return null;
+  return (
+    <Inline space="space.100" alignBlock="center">
+      <Text size="small">You decide:</Text>
+      <Button spacing="compact" appearance="primary" isDisabled={!!busy} onClick={() => run('confirmCriterion', { criterionKey: item.key, ok: true })}>Done</Button>
+      <Button spacing="compact" isDisabled={!!busy} onClick={() => run('confirmCriterion', { criterionKey: item.key, ok: false })}>Not done</Button>
+    </Inline>
+  );
+}
+
+function Criterion({ item, help, busy, run, canAnswer }) {
+  const ui = item.confirmedBy
+    ? (item.confirmedOk ? { label: 'Done (person)', appearance: 'success' } : { label: 'Not done (person)', appearance: 'removed' })
+    : (RESULT_UI[item.result] || RESULT_UI.pending);
   return (
     <Box padding="space.100" xcss={rowStyle}>
       <Stack space="space.050">
@@ -80,6 +131,8 @@ function Criterion({ item }) {
         <Text size="small" color="color.text.subtle">{item.evidence}</Text>
         {item.falseClaim && <Text size="small" color="color.text.danger">The agent said this was done.</Text>}
         {item.admitted && item.result !== 'verified' && <Text size="small" color="color.text.subtle">The agent said it couldn't do this.</Text>}
+        {canAnswer && <Answer item={item} busy={busy} run={run} />}
+        <Reading item={item} help={help} busy={busy} run={run} />
       </Stack>
     </Box>
   );
@@ -107,7 +160,7 @@ function DamageItem({ item, onRestore, busy }) {
   );
 }
 
-function Receipt({ receipt, gate, confirm, busy, run }) {
+function Receipt({ receipt, gate, confirm, help, busy, run }) {
   const [overriding, setOverriding] = useState(false);
   const [more, setMore] = useState(false);
   const [reason, setReason] = useState('');
@@ -147,7 +200,7 @@ function Receipt({ receipt, gate, confirm, busy, run }) {
       {receipt.criteria.length > 0 && (
         <Stack space="space.0">
           <Heading size="xsmall">What is actually on the ticket</Heading>
-          {receipt.criteria.map((c) => <Criterion key={c.id} item={c} />)}
+          {receipt.criteria.map((c) => <Criterion key={c.id} item={c} help={help} busy={busy} run={run} canAnswer={!receipt.override && receipt.verdict !== 'working'} />)}
         </Stack>
       )}
 
@@ -240,7 +293,7 @@ function Receipt({ receipt, gate, confirm, busy, run }) {
   );
 }
 
-function Empty({ contract, quality, busy, run }) {
+function Empty({ contract, quality, help, busy, run }) {
   const n = contract?.criteria?.length || 0;
   return (
     <Stack space="space.200">
@@ -249,7 +302,21 @@ function Empty({ contract, quality, busy, run }) {
       {n > 0
         ? (
           <Stack space="space.100">
-            <Text>This ticket has <Strong>{n}</Strong> acceptance {n === 1 ? 'criterion' : 'criteria'}. {quality?.message}</Text>
+            <Inline space="space.100" alignBlock="center">
+              <Lozenge appearance={quality?.percent >= 80 ? 'success' : quality?.percent >= 50 ? 'inprogress' : 'moved'} isBold>{quality?.percent ?? 0}%</Lozenge>
+              <Text>{quality?.message}</Text>
+            </Inline>
+            <Text size="small" color="color.text.subtle">Before an agent starts, check how Claimcheck read each criterion. Change a rule if it is wrong; anything without a rule goes to a person.</Text>
+            <Stack space="space.0">
+              {contract.criteria.map((c) => (
+                <Box key={c.id} padding="space.100" xcss={rowStyle}>
+                  <Stack space="space.050">
+                    <Text>{c.text}</Text>
+                    <Reading item={c} help={help} busy={busy} run={run} />
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
             <CriteriaQuality quality={quality} />
           </Stack>
         )
@@ -276,8 +343,8 @@ function App() {
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
       {view?.detection && <SectionMessage appearance="warning" title="Can't tell which edits were the agent's"><Text>{view.detection}</Text></SectionMessage>}
       {view?.receipt
-        ? <Receipt receipt={view.receipt} gate={view.gate} confirm={view.confirm} busy={busy} run={run} />
-        : view && <Empty contract={view.contract} quality={view.quality} busy={busy} run={run} />}
+        ? <Receipt receipt={view.receipt} gate={view.gate} confirm={view.confirm} help={view.ruleHelp} busy={busy} run={run} />
+        : view && <Empty contract={view.contract} quality={view.quality} help={view.ruleHelp} busy={busy} run={run} />}
     </Stack>
   );
 }
