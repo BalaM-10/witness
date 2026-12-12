@@ -72,6 +72,21 @@ export const store = {
   getBaseline: (issueKey) => kvs.get(`baseline:${issueKey}`),
   saveBaseline: (issueKey, snapshot) => kvs.set(`baseline:${issueKey}`, { snapshot, at: new Date().toISOString() }),
 
+  /**
+   * True the first time it is called for a key, false after that, even when
+   * two events race. Used so each agent session is checked once and a person is
+   * asked to send work back once per attempt.
+   */
+  async claimOnce(key) {
+    try {
+      await kvs.set(`once:${key}`, new Date().toISOString(), { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: 90, unit: 'DAYS' } });
+      return true;
+    } catch (error) {
+      if (/exist|conflict|precondition|409|412/i.test(`${error.code || ''} ${error.message || ''}`)) return false;
+      throw error;
+    }
+  },
+
   getMeta: (name) => kvs.get(`meta:${name}`),
   saveMeta: (name, value) => kvs.set(`meta:${name}`, value),
 };

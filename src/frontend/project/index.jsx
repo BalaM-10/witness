@@ -39,7 +39,7 @@ function Stat({ value, label }) {
 const pct = (part, whole) => (whole ? `${Math.round((part / whole) * 100)}%` : '–');
 
 function AgentTable({ agents }) {
-  const head = { cells: ['Agent', 'Tickets', 'Verified', 'Not verified', 'Needs a person', 'False claims', 'Right first time'].map((content, i) => ({ key: String(i), content })) };
+  const head = { cells: ['Agent', 'Tickets', 'Verified', 'Not verified', 'Needs a person', "Reported complete, wasn't", 'Right first time'].map((content, i) => ({ key: String(i), content })) };
   const rows = agents.map((a) => {
     const c = a.counts;
     const finished = c.tickets - c.working - c.noCriteria;
@@ -47,7 +47,7 @@ function AgentTable({ agents }) {
       key: a.id,
       cells: [
         a.name,
-        c.tickets, c.verified, c.notVerified, c.needsPerson, c.falseClaims,
+        c.tickets, c.verified, c.notVerified, c.needsPerson, c.saidDoneWasnt,
         pct(c.verifiedFirstTime, finished),
       ].map((content, i) => ({ key: String(i), content: String(content) })),
     };
@@ -113,6 +113,17 @@ function Setup({ data, reload }) {
       <SettingsForm initial={data.settings} canEdit={data.isAdmin} number={3} />
       {data.isAdmin && (
         <Stack space="space.100">
+          <Heading size="small">Re-check agent work</Heading>
+          <Text>Checks every ticket an agent worked on in {data.projectKey} again, with the current rules. Useful after Witness is updated.</Text>
+          <Inline>
+            <Button isDisabled={!!busy} onClick={() => act('recheckProject', (r) => `Re-checked ${r.checked} ticket${r.checked === 1 ? '' : 's'}.`)}>
+              {busy === 'recheckProject' ? 'Checking…' : 'Re-check all agent work'}
+            </Button>
+          </Inline>
+        </Stack>
+      )}
+      {data.isAdmin && (
+        <Stack space="space.100">
           <Heading size="small">Start a fresh track record</Heading>
           <Text>Clears every agent's running count of verified and unverified work (on all projects). Receipts on tickets are kept.</Text>
           <Inline>
@@ -151,6 +162,7 @@ function App() {
           <Stat value={t.tickets} label="Tickets checked" />
           <Stat value={pct(t.verifiedFirstTime, finished)} label="Right the first time" />
           <Stat value={t.sentBack} label="Sent back to the agent" />
+          <Stat value={t.saidDoneWasnt} label="Reported complete, wasn't" />
           <Stat value={t.falseClaims} label="False claims caught" />
           <Stat value={t.damage} label="Unwanted changes found" />
           <Stat value={t.needsPerson + t.decidedByPerson} label="Needed a person" />

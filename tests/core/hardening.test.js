@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { readContract, textOutsideCriteria, inferCheck } from '../../src/backend/core/contract.js';
-import { evaluateCriteria, RESULT } from '../../src/backend/core/checks.js';
+import { evaluateCriteria, RESULT, emptySectionReason } from '../../src/backend/core/checks.js';
 import { parseClaim } from '../../src/backend/core/claim.js';
 import { gateDecision, markStale, buildReceipt } from '../../src/backend/core/receipt.js';
 import { heading, paragraph, bulletList, docFromBlocks, docText } from '../../src/backend/core/adf.js';
@@ -135,5 +135,39 @@ describe('status wording', () => {
     expect(inferCheck('Move to In Review')).toEqual({ type: 'status', value: 'In Review' });
     expect(inferCheck('Move the ticket to "Ready for QA"')).toEqual({ type: 'status', value: 'Ready for QA' });
     expect(inferCheck('Set status to Verify.')).toEqual({ type: 'status', value: 'Verify' });
+  });
+});
+
+describe('section names match whole words', () => {
+  const goals = { id: 'c1', text: 'Add a "Goals" section', check: { type: 'section', value: 'Goals' } };
+  const run = (headings) => evaluateCriteria([goals], base(), base({ headings }))[0].result;
+  it('a "Non-goals" heading is not the "Goals" section', () => {
+    expect(run(['Non-goals'])).toBe(RESULT.NOT_DONE);
+  });
+  it('accepts the heading itself and longer headings that contain the word', () => {
+    expect(run(['Goals'])).toBe(RESULT.VERIFIED);
+    expect(run(['Goals for Q1'])).toBe(RESULT.VERIFIED);
+    expect(run(['Rollback plan (v2)', 'Product goals'])).toBe(RESULT.VERIFIED);
+  });
+});
+
+describe('a section needs real content (found in the pilot runs)', () => {
+  const crit = { id: 'c1', text: 'Add a "Timeline" section', check: { type: 'section', value: 'Timeline' } };
+  const after = (text) => base({ headings: ['Timeline'], sections: [{ heading: 'Timeline', text }] });
+  it('rejects the placeholders a real agent left', () => {
+    for (const text of ['[Insert timeline details here]', '(Add release notes here)', '(Add cost details here)', 'TBD', 'To be determined', '', 'N/A']) {
+      const r = evaluateCriteria([crit], base(), after(text))[0];
+      expect(r.result, text).toBe(RESULT.NOT_DONE);
+    }
+    expect(evaluateCriteria([crit], base(), after('[Insert timeline details here]'))[0].evidence).toMatch(/placeholder: "\[Insert timeline details here\]"/);
+  });
+  it('accepts real content and quotes it', () => {
+    const r = evaluateCriteria([crit], base(), after('v2 is read-only from March 1 and switched off on June 30, 2027.'))[0];
+    expect(r.result).toBe(RESULT.VERIFIED);
+    expect(r.evidence).toMatch(/read-only from March 1/);
+  });
+  it('does not call ordinary sentences placeholders', () => {
+    expect(emptySectionReason('Add a retry to the payment call and alert on three failures in a row.')).toBeNull();
+    expect(emptySectionReason('VPN access is required before day one.')).toBeNull();
   });
 });

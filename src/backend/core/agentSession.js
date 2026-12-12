@@ -43,9 +43,13 @@ export function sessionsFromChangelog(entries = []) {
       personAccountId: marker.personAccountId,
       startedAt: null,
       endedAt: null,
+      endedAs: null,
     };
     if (marker.eventType === 'STARTED') session.startedAt = at;
-    if (SESSION_FINISHED.has(marker.eventType)) session.endedAt = at;
+    if (SESSION_FINISHED.has(marker.eventType)) {
+      session.endedAt = at;
+      session.endedAs = marker.eventType;
+    }
     byId.set(marker.sessionId, session);
   }
   return [...byId.values()].filter((s) => s.startedAt).sort((a, b) => a.startedAt - b.startedAt);
@@ -61,4 +65,16 @@ export function sessionAt(sessions, atMs, personId) {
     && atMs >= s.startedAt - 1000
     && (s.endedAt === null || atMs <= s.endedAt + GRACE_MS));
   return hits.length ? hits[hits.length - 1] : null;
+}
+
+/**
+ * What Jira's end-of-session entry says, as the agent's claim. Jira marks a
+ * session "complete" even when the agent paused or changed nothing, which is
+ * exactly the claim Witness checks.
+ */
+export function sessionEndClaim(session) {
+  if (!session?.endedAs) return null;
+  return session.endedAs === 'COMPLETED'
+    ? 'Jira marked the agent session as complete.'
+    : `Jira marked the agent session as ${session.endedAs.toLowerCase()}; the agent did not report it complete.`;
 }

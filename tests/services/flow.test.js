@@ -17,7 +17,10 @@ vi.mock('@forge/kvs', () => ({
       if (db.failReads) throw new Error('storage unavailable');
       return db.kv.has(k) ? structuredClone(db.kv.get(k)) : undefined;
     },
-    set: async (k, v) => { db.kv.set(k, structuredClone(v)); },
+    set: async (k, v, opts) => {
+      if (opts?.keyPolicy === 'FAIL_IF_EXISTS' && db.kv.has(k)) { const e = new Error('Key already exists'); e.code = 'KEY_ALREADY_EXISTS'; throw e; }
+      db.kv.set(k, structuredClone(v));
+    },
     delete: async (k) => { db.kv.delete(k); },
     query: () => {
       const q = { prefix: '', where(_p, c) { q.prefix = c.prefix; return q; }, limit() { return q; }, cursor() { return q; },
@@ -106,6 +109,7 @@ const { verifyWork, getReceipt } = await import('../../src/backend/handlers/rovo
 const { contextStatus, privacyReport } = await import('../../src/backend/handlers/platform.js');
 const { store } = await import('../../src/backend/services/store.js');
 const { buildReport } = await import('../../src/backend/core/report.js');
+const { checkEndedSessions, sweepSessions } = await import('../../src/backend/services/sessions.js');
 
 beforeEach(() => {
   db.kv.clear();
@@ -418,5 +422,85 @@ describe('project page, badge and privacy', () => {
     expect(result.closed).toBe(1);
     expect(JSON.stringify([...db.kv.values()])).not.toContain(AGENT_ID);
     expect(Object.keys(await store.getAccounts())).not.toContain(AGENT_ID);
+  });
+});
+
+describe('agent sessions that end without an edit event (found in the pilot runs)', () => {
+  const marker = (issue, eventType, sessionId, at) => issue.changelog.push({
+    created: new Date(at).toISOString(),
+    author: { accountId: PERSON_ID },
+    items: [{ field: 'AgentSession', to: JSON.stringify({ v: 1, eventType, sessionId, agentAccountId: AGENT_ID, authorAccountId: PERSON_ID }) }],
+  });
+
+  it('checks a session that changed nothing, using Jira\'s "complete" as the claim', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    marker(issue, 'STARTED', 's1', Date.now() - 20000);
+    marker(issue, 'COMPLETED', 's1', Date.now() - 10000);
+    const [receipt] = await checkEndedSessions(first.key);
+    expect(receipt.verdict).toBe('failed');
+    expect(receipt.counts.verified).toBe(0);
+    expect(receipt.claim.source).toBe('session');
+    expect(receipt.claim.saysDone).toBe(true);
+    expect(receipt.criteria.every((c) => c.falseClaim)).toBe(true);
+    expect(buildReport([receipt]).totals.saidDoneWasnt).toBe(1);
+    // Each session is checked once, at its end.
+    const again = [];
+    expect(await checkEndedSessions(first.key, { onFailed: async (k) => again.push(k) })).toEqual([]);
+    expect(again).toEqual([]);
+  });
+
+  it('only checks the latest session, and waits while one is still running', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    marker(issue, 'STARTED', 'old', Date.now() - 60000);
+    marker(issue, 'COMPLETED', 'old', Date.now() - 50000);
+    marker(issue, 'STARTED', 'new', Date.now() - 10000);
+    expect(await checkEndedSessions(first.key)).toEqual([]);
+    marker(issue, 'COMPLETED', 'new', Date.now());
+    const receipts = await checkEndedSessions(first.key);
+    expect(receipts).toHaveLength(1);
+    expect(db.kv.get(`job:${first.key}`).agent.sessionId).toBe('new');
+  });
+
+  it('the background sweep finds ended sessions on tickets Witness knows', async () => {
+    const created = await createDemoTickets('KAN');
+    const issue = db.issues.get(created[1].key);
+    marker(issue, 'STARTED', 's9', Date.now() - 5000);
+    marker(issue, 'COMPLETED', 's9', Date.now());
+    const asked = [];
+    const result = await sweepSessions({ onFailed: async (k) => asked.push(k) });
+    expect(result.tickets).toBe(3);
+    expect(result.checked).toBe(1);
+    expect(asked).toEqual([created[1].key]);
+    expect((await sweepSessions()).checked).toBe(0);
+  });
+
+  it('a session Jira marks failed is not a claim that the work is done', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    marker(issue, 'STARTED', 'f1', Date.now() - 5000);
+    marker(issue, 'FAILED', 'f1', Date.now());
+    const [receipt] = await checkEndedSessions(first.key);
+    expect(receipt.claim.saysDone).toBe(false);
+    expect(receipt.criteria.some((c) => c.falseClaim)).toBe(false);
+  });
+});
+
+describe('races between events', () => {
+  it('two events seeing the same session end check it once and ask a person once', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    const marker = (eventType, at) => issue.changelog.push({ created: new Date(at).toISOString(), author: { accountId: PERSON_ID },
+      items: [{ field: 'AgentSession', to: JSON.stringify({ v: 1, eventType, sessionId: 'r1', agentAccountId: AGENT_ID, authorAccountId: PERSON_ID }) }] });
+    marker('STARTED', Date.now() - 5000);
+    marker('COMPLETED', Date.now());
+    const { maybeSendBack } = await import('../../src/backend/handlers/triggers.js');
+    const before = db.comments.length;
+    const results = await Promise.all([1, 2, 3].map(() => checkEndedSessions(first.key, { onFailed: maybeSendBack })));
+    expect(results.flat()).toHaveLength(1);
+    const asked = db.comments.slice(before).filter((c) => JSON.stringify(c.body).includes('Send back to agent'));
+    expect(asked).toHaveLength(1);
+    expect(JSON.stringify(asked[0].body)).not.toContain('Witness: ');
   });
 });

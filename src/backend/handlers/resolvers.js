@@ -13,6 +13,8 @@ import { readContract } from '../core/contract.js';
 import { assessContract } from '../core/quality.js';
 import { loadIssueState } from '../services/issueState.js';
 import { buildReport } from '../core/report.js';
+import { checkEndedSessions } from '../services/sessions.js';
+import { maybeSendBack } from './triggers.js';
 
 const resolver = new Resolver();
 
@@ -52,6 +54,8 @@ resolver.define('getPanel', safe(async (req) => {
   const key = issueKeyOf(req);
   const job = await store.getJob(key);
   if (!isOpen(job) && !(await store.getBaseline(key))) await refreshBaseline(key).catch(() => {});
+  // Jira sends no event when an agent session ends, so look when someone opens the ticket.
+  await checkEndedSessions(key, { onFailed: maybeSendBack }).catch((e) => console.warn('[witness] session check skipped', e.message));
   return panelView(key);
 }));
 
@@ -112,6 +116,22 @@ resolver.define('createDemoTicketsHere', safe(async (req) => {
   const projectKey = req.context?.extension?.project?.key;
   if (!projectKey) throw new Error('No project in context.');
   return createDemoTickets(projectKey);
+}));
+
+/** Re-checks every agent job in the project against the current rules. */
+resolver.define('recheckProject', safe(async (req) => {
+  await requireAdmin();
+  const projectKey = req.context?.extension?.project?.key;
+  if (!projectKey) throw new Error('No project in context.');
+  const receipts = await store.listReceipts(projectKey);
+  let checked = 0;
+  for (const r of receipts) {
+    if (await store.getJob(r.issueKey)) {
+      await verifyJob(r.issueKey, { source: 'recheck' });
+      checked += 1;
+    }
+  }
+  return { checked };
 }));
 
 resolver.define('resetTallies', safe(async () => {

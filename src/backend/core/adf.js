@@ -72,6 +72,21 @@ export function headingTexts(doc) {
     .map((b) => nodeText(b));
 }
 
+/** Each heading with the text written under it (up to the next heading). */
+export function sectionTexts(doc) {
+  const sections = [];
+  let current = null;
+  for (const block of topBlocks(doc)) {
+    if (block.type === 'heading') {
+      current = { heading: nodeText(block), text: '' };
+      sections.push(current);
+    } else if (current) {
+      current.text = `${current.text} ${nodeText(block)}`.trim();
+    }
+  }
+  return sections;
+}
+
 /** Items of bullet, ordered and task lists inside a block, as plain text. */
 export function listItems(block) {
   if (!block || !Array.isArray(block.content)) return [];

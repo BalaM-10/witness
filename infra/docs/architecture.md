@@ -15,6 +15,8 @@ ticket enters Verify status ───────────┘        │
                                                 ├─ failed, Rovo session ─► comment asking a person to press Send back
                                                 └─ workflow validator reads receipt ─► allow / block Done
 
+agent session ends (Jira writes "complete", sends no event) ─► found after the agent's last edit,
+    when the ticket is opened, or by the 5-minute sweep ─► verifyJob with "session complete" as the claim
 person edits a verified ticket ─► receipt marked out of date ─► Done blocked until Re-check
 Rovo / MCP "verify-work" ─► checkWork (same rules, saves nothing) ─► plain-text receipt
 ```
@@ -52,7 +54,7 @@ Rovo / MCP "verify-work" ─► checkWork (same rules, saves nothing) ─► pla
 
 ## Storage (Forge KVS)
 
-`job:<ISSUE>`, `receipt:<ISSUE>`, `baseline:<ISSUE>`, `tally:<AGENT>`, `settings`, `meta:*` (including `meta:accounts`, the account IDs reported weekly to Atlassian's personal data reporting service; closed accounts are removed from every record).
+`job:<ISSUE>`, `receipt:<ISSUE>`, `baseline:<ISSUE>`, `once:*` (one-time locks: each agent session checked once, a person asked once per attempt), `tally:<AGENT>`, `settings`, `meta:*` (including `meta:accounts`, the account IDs reported weekly to Atlassian's personal data reporting service; closed accounts are removed from every record).
 
 ## Surfaces
 

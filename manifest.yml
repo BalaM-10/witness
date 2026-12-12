@@ -32,6 +32,9 @@ modules:
     - key: witness-privacy-report
       function: privacy-report
       interval: week
+    - key: witness-session-sweep
+      function: session-sweep
+      interval: fiveMinute
 
   jira:adminPage:
     - key: witness-admin
@@ -176,6 +179,8 @@ modules:
       handler: backend/index.contextStatus
     - key: privacy-report
       handler: backend/index.privacyReport
+    - key: session-sweep
+      handler: backend/index.sessionSweep
 
 resources:
   - key: panel

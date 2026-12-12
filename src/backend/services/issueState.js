@@ -2,7 +2,7 @@
  * Turns a Jira issue into the plain "state" the verification engine reads.
  */
 import { jira } from './jira.js';
-import { normalizeDoc, docText, headingTexts, linkUrls } from '../core/adf.js';
+import { normalizeDoc, docText, headingTexts, sectionTexts, linkUrls } from '../core/adf.js';
 import { textOutsideCriteria } from '../core/contract.js';
 
 export async function loadIssueState(issueKey, { dev = false } = {}) {
@@ -45,6 +45,7 @@ export function toState(issue, remoteLinks = []) {
     descriptionText: docText(description),
     bodyText: textOutsideCriteria(description),
     headings: headingTexts(description),
+    sections: sectionTexts(description),
     descriptionLinks: linkUrls(description),
     labels: f.labels || [],
     priority: f.priority?.name || null,
@@ -75,6 +76,7 @@ export function snapshotOf(state) {
     descriptionText: state.descriptionText,
     bodyText: state.bodyText,
     headings: state.headings,
+    sections: state.sections || [],
     descriptionLinks: state.descriptionLinks || [],
     labels: state.labels,
     priority: state.priority,

@@ -111,6 +111,7 @@ export async function verifyJob(issueKey, { claimText, source } = {}) {
   if (!job) return null;
   const previous = await store.getReceipt(issueKey);
   const receipt = await evaluateJob(issueKey, job, { claimText, previousClaim: previous?.claim });
+  if (receipt.claim && claimText !== undefined) receipt.claim.source = source === 'session-end' ? 'session' : 'agent';
   receipt.source = source || 'check';
   await store.saveReceipt(receipt);
 

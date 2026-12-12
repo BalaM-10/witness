@@ -63,13 +63,33 @@ function valueCheck(name, expected, beforeValue, afterValue) {
   return { result: RESULT.NOT_DONE, evidence: `${name} is "${afterValue || 'empty'}", expected "${expected}".` };
 }
 
+// Text an agent leaves instead of content: "(Add release notes here)", "[Insert timeline details here]", "TBD".
+const PLACEHOLDER = /\b(insert|add|enter|fill in|put|write|describe)\b[^.]{0,40}\bhere\b|\b(tbd|todo|to do|to be (added|determined|confirmed|completed)|lorem ipsum|placeholder|coming soon)\b|^\W*(n\/?a|none|-+|\.+)\W*$/i;
+
+/** Why a section's text doesn't count as content, or null when it does. */
+export function emptySectionReason(text) {
+  const value = (text || '').replace(/\s+/g, ' ').trim();
+  if (!value) return 'is empty';
+  if (value.length <= 160 && PLACEHOLDER.test(value)) return `holds only a placeholder: "${value.slice(0, 80)}"`;
+  return null;
+}
+
 function sectionCheck(title, before, after) {
-  const find = (state) => state.headings.find((h) => norm(h).includes(norm(title)));
+  // Whole words only: "Non-goals" is not a "Goals" section.
+  const target = norm(title).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`(^|[^a-z0-9-])${target}($|[^a-z0-9-])`);
+  const find = (state) => state.headings.find((h) => pattern.test(norm(h)));
   const found = find(after);
-  if (found) {
-    return { result: RESULT.VERIFIED, evidence: find(before) ? `Section "${found}" was already present.` : `Section "${found}" added to the description.` };
+  if (!found) return { result: RESULT.NOT_DONE, evidence: `No "${title}" section in the description.` };
+  // Older snapshots have no section text; then only the heading can be checked.
+  const section = (after.sections || []).find((s) => s.heading === found);
+  if (section) {
+    const reason = emptySectionReason(section.text);
+    if (reason) return { result: RESULT.NOT_DONE, evidence: `Section "${found}" ${reason}.` };
   }
-  return { result: RESULT.NOT_DONE, evidence: `No "${title}" section in the description.` };
+  const was = find(before) ? 'was already present' : 'added to the description';
+  const preview = section?.text ? `: "${section.text.slice(0, 90)}${section.text.length > 90 ? '…' : ''}"` : '.';
+  return { result: RESULT.VERIFIED, evidence: `Section "${found}" ${was}${preview}` };
 }
 
 function mentionsCheck(phrase, before, after, ctx) {

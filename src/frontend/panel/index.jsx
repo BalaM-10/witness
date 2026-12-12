@@ -131,9 +131,15 @@ function Receipt({ receipt, gate, busy, run }) {
       {receipt.claim?.text && (
         <Box xcss={claimStyle}>
           <Stack space="space.050">
-            <Text size="small" color="color.text.subtle">The agent said</Text>
+            <Text size="small" color="color.text.subtle">{receipt.claim.source === 'session' ? "Jira's record of the agent session" : 'The agent said'}</Text>
             <Text>"{receipt.claim.text.slice(0, 300)}"</Text>
-            {falseClaims > 0 && <Text color="color.text.danger">{falseClaims} of those claims {falseClaims === 1 ? 'is' : 'are'} not true.</Text>}
+            {falseClaims > 0 && (
+              <Text color="color.text.danger">
+                {receipt.claim.source === 'session'
+                  ? `The session ended as complete, but ${falseClaims} ${falseClaims === 1 ? 'criterion is' : 'criteria are'} not done.`
+                  : `${falseClaims} of those claims ${falseClaims === 1 ? 'is' : 'are'} not true.`}
+              </Text>
+            )}
           </Stack>
         </Box>
       )}

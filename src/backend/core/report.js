@@ -13,13 +13,14 @@ const VERDICT_GROUP = {
 };
 
 function emptyCounts() {
-  return { tickets: 0, verified: 0, notVerified: 0, needsPerson: 0, working: 0, noCriteria: 0, falseClaims: 0, sentBack: 0, verifiedFirstTime: 0, damage: 0, decidedByPerson: 0, outOfDate: 0 };
+  return { tickets: 0, verified: 0, notVerified: 0, needsPerson: 0, working: 0, noCriteria: 0, falseClaims: 0, saidDoneWasnt: 0, sentBack: 0, verifiedFirstTime: 0, damage: 0, decidedByPerson: 0, outOfDate: 0 };
 }
 
 function add(counts, r) {
   counts.tickets += 1;
   counts[VERDICT_GROUP[r.verdict] || 'working'] += 1;
   counts.falseClaims += (r.criteria || []).filter((c) => c.falseClaim).length;
+  if (r.claim?.saysDone && r.verdict !== VERDICT.VERIFIED && r.verdict !== 'working' && !r.override) counts.saidDoneWasnt += 1;
   if ((r.attempt || 1) > 1) counts.sentBack += 1;
   if (r.verdict === VERDICT.VERIFIED && (r.attempt || 1) === 1) counts.verifiedFirstTime += 1;
   counts.damage += (r.damage || []).filter((d) => d.byAgent).length;
@@ -72,7 +73,8 @@ export function headline(t) {
     const notFirst = done - t.verifiedFirstTime;
     parts.push(`${t.verifiedFirstTime} of ${done} ${done === 1 ? 'was' : 'were'} right the first time${notFirst ? `; ${notFirst} needed a fix or a person` : ''}.`);
   }
-  if (t.falseClaims) parts.push(`Agents claimed ${t.falseClaims} thing${t.falseClaims === 1 ? '' : 's'} were done that were not.`);
+  if (t.saidDoneWasnt) parts.push(`On ${t.saidDoneWasnt} ticket${t.saidDoneWasnt === 1 ? '' : 's'} the agent reported the work complete when it was not.`);
+  else if (t.falseClaims) parts.push(`Agents claimed ${t.falseClaims} thing${t.falseClaims === 1 ? '' : 's'} were done that were not.`);
   return parts.join(' ');
 }
 

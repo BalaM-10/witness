@@ -18,7 +18,8 @@ import { startJob, verifyJob, sendBackToAgent, getAppAccountId, refreshBaseline,
 import { isCompletionClaim } from '../core/claim.js';
 import { VERDICT, IDENTITY, markStale } from '../core/receipt.js';
 import { docText, docFromBlocks, paragraph, text } from '../core/adf.js';
-import { sessionsFromChangelog, sessionAt } from '../core/agentSession.js';
+import { sessionAt } from '../core/agentSession.js';
+import { sessionsOf, jobForSession, checkEndedSessions } from '../services/sessions.js';
 
 const log = (...args) => console.log('[witness]', ...args);
 
@@ -64,39 +65,10 @@ export async function onAssigned(event) {
  * returns the job for that session, starting one from the baseline if needed.
  */
 async function sessionJob(issueKey, personId, atMs) {
-  const entries = await jira.getRecentChangelog(issueKey, 100).catch(() => []);
-  const session = sessionAt(sessionsFromChangelog(entries), atMs, personId);
+  const sessions = await sessionsOf(issueKey);
+  const session = sessionAt(sessions, atMs, personId);
   if (!session) return null;
-
-  const existing = await store.getJob(issueKey);
-  if (existing?.agent?.sessionId === session.sessionId) return existing;
-  if (isOpen(existing) && session.agentAccountId && existing.agent.id === session.agentAccountId) {
-    // The same agent picked the work up again (e.g. after a send-back): same check, next attempt.
-    existing.agent.sessionId = session.sessionId;
-    existing.status = 'working';
-    existing.history.push({ at: new Date().toISOString(), event: 'resumed', session: session.sessionId });
-    await store.saveJob(existing);
-    log(`${issueKey}: agent resumed in session ${session.sessionId}, attempt ${existing.attempt}`);
-    return existing;
-  }
-
-  const user = session.agentAccountId ? await jira.getUser(session.agentAccountId).catch(() => null) : null;
-  const name = user?.displayName || 'AI agent';
-  const baseline = await store.getBaseline(issueKey);
-  const job = await startJob(
-    issueKey,
-    { id: session.agentAccountId || personId, name, kind: 'agent', sessionId: session.sessionId, actsAs: session.personAccountId || personId },
-    {
-      identity: IDENTITY.AGENT_SESSION,
-      startedAt: new Date(session.startedAt).toISOString(),
-      baseline: baseline?.snapshot,
-      note: baseline
-        ? 'Jira credits this agent\'s edits to the person who started it. Witness treats changes made during the session as the agent\'s.'
-        : 'Witness had no earlier picture of this ticket, so changes made before it noticed the agent were not observed.',
-    },
-  );
-  log(`${issueKey}: agent session ${session.sessionId} by ${name} (baseline ${baseline ? 'found' : 'missing'})`);
-  return job;
+  return jobForSession(issueKey, session, personId);
 }
 
 /** Time of the actor's latest change in the ticket history (ignores session markers). */
@@ -119,6 +91,8 @@ export async function onUpdated(event) {
   if (inSession) {
     const receipt = await verifyJob(issueKey, { source: 'agent-session' });
     log(`${issueKey}: checked agent session work, verdict ${receipt?.verdict}`);
+    // Jira often marks the session complete right after the last edit.
+    await checkEndedSessions(issueKey, { onFailed: maybeSendBack }).catch((e) => log(`${issueKey}: end check skipped: ${e.message}`));
     return;
   }
 
@@ -190,16 +164,16 @@ async function isVerifyStatus(name) {
  * Witness asks a person (in a comment) to click Send back instead of
  * pretending the app's mention reached the agent.
  */
-async function maybeSendBack(issueKey, receipt, staleJob) {
+export async function maybeSendBack(issueKey, receipt, staleJob) {
   // verifyJob has saved a newer copy of the job; work from that one.
   const job = (await store.getJob(issueKey)) || staleJob;
   if (!receipt || receipt.verdict !== VERDICT.FAILED || job.agent.kind === 'test') return;
   const settings = await store.getSettings();
   if (!settings.autoCorrect || job.attempt >= settings.maxAttempts) return;
   if (job.identity === IDENTITY.AGENT_SESSION) {
-    if (job.history.some((h) => h.event === 'asked_person' && h.attempt === job.attempt)) return;
+    if (!(await store.claimOnce(`asked:${issueKey}:${job.jobId}:${job.attempt}`))) return;
     await jira.addComment(issueKey, docFromBlocks([
-      paragraph(text(`Witness: the agent's work is not verified (${receipt.counts.verified} of ${receipt.counts.total} criteria). Rovo agents only respond to people, so open the Witness panel on this ticket and click "Send back to agent".`)),
+      paragraph(text(`The agent's work is not verified yet (${receipt.counts.verified} of ${receipt.counts.total} criteria). Rovo agents only respond to people, so open the Witness panel on this ticket and click "Send back to agent".`)),
     ])).catch((e) => log(`${issueKey}: note skipped: ${e.message}`));
     job.history.push({ at: new Date().toISOString(), event: 'asked_person', attempt: job.attempt });
     await store.saveJob(job);

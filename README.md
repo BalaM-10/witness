@@ -8,7 +8,7 @@ Teams now hand Jira tickets to AI agents. The agent says "done" and moves on. Ji
 
 Witness is a Forge app for Jira. It does five things:
 
-1. **Watches.** Witness keeps a picture of each ticket as it was before an agent starts. That covers Rovo agents started with Jira's **Start work** and agents that have their own Jira account.
+1. **Watches.** Witness keeps a picture of each ticket as it was before an agent starts. That covers Rovo agents started with Jira's **Start work** and agents that have their own Jira account. Jira sends apps no event when an agent session ends, so Witness also looks for finished sessions every five minutes: a session that changed nothing is still checked, and Jira's "complete" is treated as the agent's claim.
 2. **Checks.** When the agent says it's done, Witness checks every acceptance criterion against the ticket itself. The checks are fixed rules, not another AI's opinion, and each result shows its evidence (the file, the link, the text). Each criterion comes out as *verified*, *not done*, or *can't verify*. Anything the rules can't decide goes to a person.
 3. **Sends it back.** When work is missing, Witness writes exactly what to fix on the ticket. Rovo agents only respond to people, so for them a person clicks **Send back to agent** and the message is posted in that person's name. Agents with their own account can be sent back automatically.
 4. **Checks at the right moment.** When a ticket enters a review status such as *Verify* or *In Review*, Witness checks it automatically, whoever moved it.
@@ -88,7 +88,7 @@ Add a heading called **Acceptance criteria** (or **Definition of done** / **Done
 |---|---|
 | Add the label "payments" | the label is on the ticket |
 | Set priority to High | the priority field |
-| Add a "Rollback plan" section to the description | a heading with that name exists |
+| Add a "Rollback plan" section to the description | a heading with that name exists and has real text under it (an empty section or a placeholder such as "(Add rollback plan here)" counts as not done) |
 | Mention "PagerDuty rotation" in the description | the text is in the description, outside the acceptance criteria themselves |
 | Link the pull request | a new issue link or web link (shown on the receipt) |
 | Attach "test-report.pdf" | a new attachment with that name |

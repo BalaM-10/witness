@@ -2,9 +2,12 @@
  * Platform hooks.
  *   contextStatus  the badge on the Witness item in the ticket's side panel
  *   privacyReport  weekly personal data report to Atlassian; removes data of closed accounts
+ *   sessionSweep   every five minutes: checks agent sessions that ended without any edit event
  */
 import { privacy } from '@forge/api';
 import { store } from '../services/store.js';
+import { sweepSessions } from '../services/sessions.js';
+import { maybeSendBack } from './triggers.js';
 import { VERDICT } from '../core/receipt.js';
 
 const BADGE = {
@@ -69,4 +72,10 @@ export async function privacyReport() {
   await store.saveAccounts(accounts);
   console.log(`[witness] privacy report: ${ids.length} accounts, ${closed.length} closed and removed`);
   return { reported: ids.length, closed: closed.length };
+}
+
+export async function sessionSweep() {
+  const result = await sweepSessions({ onFailed: maybeSendBack });
+  if (result.checked) console.log(`[witness] session sweep: ${result.checked} ended session(s) checked across ${result.tickets} tickets`);
+  return result;
 }
