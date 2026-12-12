@@ -1,6 +1,6 @@
 /**
  * Reads what an agent says it did, from its comment or from the
- * "check my work" call. Witness never trusts the claim; it only records it
+ * "check my work" call. Claimcheck never trusts the claim; it only records it
  * so the receipt can show claim vs. reality side by side.
  */
 

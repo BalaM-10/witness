@@ -4,7 +4,7 @@
  *   { eventType: 'STARTED' | 'COMPLETED' | ..., sessionId, agentAccountId,
  *     authorAccountId, invocationType, agentAri, startTime, occurredAt }
  * Edits the agent makes during the session are credited to the person who
- * started it (authorAccountId), so this marker is how Witness knows an agent
+ * started it (authorAccountId), so this marker is how Claimcheck knows an agent
  * is at work and when it has finished.
  */
 export function agentSessionFrom(changelogItems = []) {
@@ -24,6 +24,19 @@ export function agentSessionFrom(changelogItems = []) {
   } catch {
     return null;
   }
+}
+
+/**
+ * How many agent-session entries Claimcheck found but could not read. Jira does
+ * not document this entry, so if its format changes Claimcheck says so instead
+ * of quietly treating the agent's edits as the person's.
+ */
+export function unreadableSessionMarkers(entries = []) {
+  let n = 0;
+  for (const entry of entries) {
+    if ((entry.items || []).some((i) => i.field === 'AgentSession') && !agentSessionFrom(entry.items)) n += 1;
+  }
+  return n;
 }
 
 export const SESSION_FINISHED = new Set(['COMPLETED', 'FAILED', 'CANCELED', 'CANCELLED', 'REJECTED']);
@@ -70,7 +83,7 @@ export function sessionAt(sessions, atMs, personId) {
 /**
  * What Jira's end-of-session entry says, as the agent's claim. Jira marks a
  * session "complete" even when the agent paused or changed nothing, which is
- * exactly the claim Witness checks.
+ * exactly the claim Claimcheck checks.
  */
 export function sessionEndClaim(session) {
   if (!session?.endedAs) return null;

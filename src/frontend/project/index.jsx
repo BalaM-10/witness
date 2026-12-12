@@ -97,11 +97,11 @@ function Setup({ data, reload }) {
 
   return (
     <Stack space="space.300">
-      <Heading size="medium">Set up Witness</Heading>
+      <Heading size="medium">Set up Claimcheck</Heading>
       {message && <SectionMessage appearance={message.appearance}><Text>{message.text}</Text></SectionMessage>}
       <Stack space="space.100">
         <Heading size="small">1. Try it with sample tickets</Heading>
-        <Text>Creates three tickets with acceptance criteria in {data.projectKey}, labelled witness-demo. Open one and press "Try it: run the test agent" in the Witness panel, or choose Start work and pick a Rovo agent.</Text>
+        <Text>Creates three tickets with acceptance criteria in {data.projectKey}, labelled claimcheck-demo. Open one and press "Try it: run the test agent" in the Claimcheck panel, or choose Start work and pick a Rovo agent.</Text>
         <Inline>
           <Button appearance="primary" isDisabled={!data.isAdmin || !!busy} onClick={() => act('createDemoTicketsHere', (created) => `Created ${created.map((t) => t.key).join(', ')}.`)}>
             {busy === 'createDemoTicketsHere' ? 'Creating…' : `Create sample tickets in ${data.projectKey}`}
@@ -114,7 +114,7 @@ function Setup({ data, reload }) {
       {data.isAdmin && (
         <Stack space="space.100">
           <Heading size="small">Re-check agent work</Heading>
-          <Text>Checks every ticket an agent worked on in {data.projectKey} again, with the current rules. Useful after Witness is updated.</Text>
+          <Text>Checks every ticket an agent worked on in {data.projectKey} again, with the current rules. Useful after Claimcheck is updated.</Text>
           <Inline>
             <Button isDisabled={!!busy} onClick={() => act('recheckProject', (r) => `Re-checked ${r.checked} ticket${r.checked === 1 ? '' : 's'}.`)}>
               {busy === 'recheckProject' ? 'Checking…' : 'Re-check all agent work'}
@@ -145,7 +145,7 @@ function App() {
   useEffect(() => { load(); }, []);
 
   if (error) return <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>;
-  if (!data) return <Spinner label="Loading Witness" />;
+  if (!data) return <Spinner label="Loading Claimcheck" />;
   const { report } = data;
   const t = report.totals;
   const finished = t.tickets - t.working - t.noCriteria;
@@ -185,7 +185,7 @@ function App() {
       )}
 
       <Setup data={data} reload={load} />
-      <Text size="small"><Strong>Note:</Strong> numbers come from Witness's latest check on each ticket in this project.</Text>
+      <Text size="small"><Strong>Note:</Strong> numbers come from Claimcheck's latest check on each ticket in this project.</Text>
     </Stack>
   );
 }

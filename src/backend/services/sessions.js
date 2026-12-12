@@ -1,7 +1,7 @@
 /**
  * Jira agent sessions ("Start work" with a Rovo agent).
  * Jira sends apps no event when a session starts or ends, and its end-of-session
- * entry does not even change the ticket's "updated" time. Witness reads the
+ * entry does not even change the ticket's "updated" time. Claimcheck reads the
  * session entries in the ticket history: when an edit arrives, when someone
  * opens the ticket, and in a background sweep every five minutes, so a session
  * that changed nothing is still checked.
@@ -10,13 +10,18 @@ import { jira } from './jira.js';
 import { store } from './store.js';
 import { startJob, verifyJob, isOpen } from './jobs.js';
 import { IDENTITY } from '../core/receipt.js';
-import { sessionsFromChangelog, sessionEndClaim } from '../core/agentSession.js';
+import { sessionsFromChangelog, sessionEndClaim, unreadableSessionMarkers } from '../core/agentSession.js';
 
 const log = (...args) => console.log('[witness]', ...args);
 
 export async function sessionsOf(issueKey) {
-  const entries = await jira.getRecentChangelog(issueKey, 100).catch(() => []);
-  return sessionsFromChangelog(entries);
+  return (await readSessions(issueKey).catch(() => ({ sessions: [] }))).sessions;
+}
+
+/** Sessions plus how many session entries could not be read. Throws if Jira can't be read. */
+export async function readSessions(issueKey) {
+  const entries = await jira.getRecentChangelog(issueKey);
+  return { sessions: sessionsFromChangelog(entries), unreadable: unreadableSessionMarkers(entries) };
 }
 
 /** The job for a session: the same job, the same agent resuming, or a new job from the baseline. */
@@ -44,8 +49,8 @@ export async function jobForSession(issueKey, session, fallbackPersonId) {
       startedAt: new Date(session.startedAt).toISOString(),
       baseline: baseline?.snapshot,
       note: baseline
-        ? 'Jira credits this agent\'s edits to the person who started it. Witness treats changes made during the session as the agent\'s.'
-        : 'Witness had no earlier picture of this ticket, so changes made before it noticed the agent were not observed.',
+        ? 'Jira credits this agent\'s edits to the person who started it. Claimcheck treats changes made during the session as the agent\'s.'
+        : 'Claimcheck had no earlier picture of this ticket, so changes made before it noticed the agent were not observed.',
     },
   );
   log(`${issueKey}: agent session ${session.sessionId} by ${name} (baseline ${baseline ? 'found' : 'missing'})`);
@@ -72,7 +77,7 @@ export async function checkEndedSessions(issueKey, { sessions, onFailed } = {}) 
   return [receipt];
 }
 
-/** Background sweep: tickets Witness has a picture of from the last 30 days. */
+/** Background sweep: tickets Claimcheck has a picture of from the last 30 days. */
 export async function sweepSessions({ onFailed, maxTickets = 100 } = {}) {
   const since = Date.now() - 30 * 24 * 60 * 60 * 1000;
   const baselines = (await store.listByPrefix('baseline:', 2000))

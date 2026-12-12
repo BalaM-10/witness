@@ -1,6 +1,6 @@
 /**
  * Platform hooks.
- *   contextStatus  the badge on the Witness item in the ticket's side panel
+ *   contextStatus  the badge on the Claimcheck item in the ticket's side panel
  *   privacyReport  weekly personal data report to Atlassian; removes data of closed accounts
  *   sessionSweep   every five minutes: checks agent sessions that ended without any edit event
  */
@@ -40,7 +40,7 @@ export async function contextStatus(payload = {}) {
   }
 }
 
-/** Replaces a closed account's id wherever Witness stored it. */
+/** Replaces a closed account's id wherever Claimcheck stored it. */
 function scrub(value, accountId) {
   const text = JSON.stringify(value);
   return text.includes(accountId) ? JSON.parse(text.split(accountId).join('closed-account')) : null;

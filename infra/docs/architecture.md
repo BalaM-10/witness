@@ -39,18 +39,18 @@ Rovo / MCP "verify-work" ─► checkWork (same rules, saves nothing) ─► pla
 - **agentSession.js** reads Jira's agent-session entries in the ticket history (start, finish, agent account) so edits Jira credits to a person can be traced to the agent.
 - **damage.js** diffs the description block by block and lists overwritten or removed blocks, plus deleted labels and attachments. Description changes made only by people are not blamed on the agent (authors come from the changelog). Text and labels can be restored; deleted attachments can't, because Jira deletes them permanently.
 - **quality.js** rates the criteria themselves: how many can be checked automatically, and which are too vague to measure.
-- **receipt.js** gives the verdict, the gate decision, the "changed after verified" rule, and the per-agent tally. The gate fails closed.
+- **receipt.js** gives the verdict, the gate decision, the "changed after verified" rule, and the per-agent tally. The gate reads Jira live when someone moves a ticket (unchecked or running sessions, edits since Verified) and fails closed.
 - **report.js** builds the project report (totals, per agent, per ticket) from the latest receipts.
 - **correction.js** writes the "here's what's missing" message back to the agent.
 
 ## Who did the work
 
-| Case | How Witness knows | Shown as |
+| Case | How Claimcheck knows | Shown as |
 |---|---|---|
 | Rovo agent started with Start work | Agent-session entries in the ticket history | "Worked in a Jira agent session" |
 | Agent with its own Jira account | `accountType: app` on assignment | "Worked under its own account" |
 | Agent acting as a person (Rovo chat) | Check requested through the Rovo action | "Worked as a person. Earlier changes not observed" |
-| Built-in test agent | Edits made by the Witness app account | "Built-in test agent" |
+| Built-in test agent | Edits made by the Claimcheck app account | "Built-in test agent" |
 
 ## Storage (Forge KVS)
 

@@ -68,7 +68,7 @@ export function buildReport(receipts) {
 export function headline(t) {
   if (!t.tickets) return 'No agent work checked in this project yet.';
   const done = t.tickets - t.working - t.noCriteria;
-  const parts = [`Witness checked agent work on ${t.tickets} ticket${t.tickets === 1 ? '' : 's'}.`];
+  const parts = [`Claimcheck checked agent work on ${t.tickets} ticket${t.tickets === 1 ? '' : 's'}.`];
   if (done > 0) {
     const notFirst = done - t.verifiedFirstTime;
     parts.push(`${t.verifiedFirstTime} of ${done} ${done === 1 ? 'was' : 'were'} right the first time${notFirst ? `; ${notFirst} needed a fix or a person` : ''}.`);

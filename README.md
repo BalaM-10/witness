@@ -1,37 +1,65 @@
-# Witness
+# Claimcheck
 
-**AI agents say "done". Witness checks.**
+**AI agents say "done". Claimcheck checks.**
 
 Teams now hand Jira tickets to AI agents. The agent says "done" and moves on. Jira logs every change the agent made, but nobody compares what the agent *said* it did with what actually changed. Someone still has to open the ticket and find out. Often the claim isn't true: one acceptance criterion was skipped, or the agent overwrote part of the description while it worked.
 
 > Requires an Atlassian Cloud site with Jira and Rovo enabled.
 
-Witness is a Forge app for Jira. It does five things:
+Claimcheck is a Forge app for Jira. It does five things:
 
-1. **Watches.** Witness keeps a picture of each ticket as it was before an agent starts. That covers Rovo agents started with Jira's **Start work** and agents that have their own Jira account. Jira sends apps no event when an agent session ends, so Witness also looks for finished sessions every five minutes: a session that changed nothing is still checked, and Jira's "complete" is treated as the agent's claim.
-2. **Checks.** When the agent says it's done, Witness checks every acceptance criterion against the ticket itself. The checks are fixed rules, not another AI's opinion, and each result shows its evidence (the file, the link, the text). Each criterion comes out as *verified*, *not done*, or *can't verify*. Anything the rules can't decide goes to a person.
-3. **Sends it back.** When work is missing, Witness writes exactly what to fix on the ticket. Rovo agents only respond to people, so for them a person clicks **Send back to agent** and the message is posted in that person's name. Agents with their own account can be sent back automatically.
-4. **Checks at the right moment.** When a ticket enters a review status such as *Verify* or *In Review*, Witness checks it automatically, whoever moved it.
-5. **Guards Done.** Once an agent has worked on a ticket, a workflow rule only lets it move to Done when the work is verified, or when a person records what they checked (or an override with a reason). Work still in progress, work that failed, work that needs a person, and work that changed after it was verified are all blocked. If Witness can't read its own records, it blocks rather than letting unchecked work through. Tickets no agent has touched are not affected.
+1. **Watches.** Claimcheck keeps a picture of each ticket as it was before an agent starts. That covers Rovo agents started with Jira's **Start work** and agents that have their own Jira account. Jira sends apps no event when an agent session ends, so Claimcheck also looks for finished sessions every five minutes: a session that changed nothing is still checked, and Jira's "complete" is treated as the agent's claim.
+2. **Checks.** When the agent says it's done, Claimcheck checks every acceptance criterion against the ticket itself. The checks are fixed rules, not another AI's opinion, and each result shows its evidence (the file, the link, the text). Each criterion comes out as *verified*, *not done*, or *can't verify*. Anything the rules can't decide goes to a person.
+3. **Sends it back.** When work is missing, Claimcheck writes exactly what to fix on the ticket. Rovo agents only respond to people, so for them a person clicks **Send back to agent** and the message is posted in that person's name. Agents with their own account can be sent back automatically.
+4. **Checks at the right moment.** When a ticket enters a review status such as *Verify* or *In Review*, Claimcheck checks it automatically, whoever moved it.
+5. **Guards Done.** Once an agent has worked on a ticket, a workflow rule only lets it move to Done when the work is verified, or when a person records what they checked (or an override with a reason). The rule reads Jira at the moment someone moves the ticket:
+   - an agent session in the ticket history that hasn't been checked yet, or is still running, blocks Done;
+   - agent work on a ticket with no acceptance criteria needs a person to confirm it;
+   - a verified ticket is compared with how it looks now, so an edit made seconds before the move counts;
+   - failed work and work that needs a person are blocked with the reason.
 
-Every receipt says how much of it rests on automatic checks ("Checked automatically: 3 of 4, 1 needs a person"). If a ticket's criteria are too vague for a green receipt to mean much, Witness warns you before any agent starts.
+   If Claimcheck can't read its records or the ticket history, it blocks rather than letting unchecked work through. Tickets no agent has touched are not affected.
 
-Each project gets a **Witness page** in its navigation: a report of agent work (tickets checked, right the first time, sent back, false claims caught, unwanted changes found, per agent), plus setup and settings. A small status badge ("Not verified 2/3") also appears with Witness in each ticket's side panel.
+Every receipt says how much of it rests on automatic checks ("Checked automatically: 3 of 4, 1 needs a person"). If a ticket's criteria are too vague for a green receipt to mean much, Claimcheck warns you before any agent starts.
 
-Witness also spots collateral damage: text overwritten, sections removed, labels or attachments deleted. Text and labels go back with one click. Jira deletes attachments permanently, so for those Witness tells you what was lost.
+Each project gets a **Claimcheck page** in its navigation: a report of agent work (tickets checked, right the first time, sent back, false claims caught, unwanted changes found, per agent), plus setup and settings. A small status badge ("Not verified 2/3") also appears with Claimcheck in each ticket's side panel.
 
-### What Witness does not do
+Claimcheck also spots collateral damage: text overwritten, sections removed, labels or attachments deleted. Text and labels go back with one click. Jira deletes attachments permanently, so for those Claimcheck tells you what was lost.
+
+### What Claimcheck does not do
 
 - It checks what the acceptance criteria ask for on the ticket (plus pull request and build status from Jira's development panel). It does not review code quality.
-- When a criterion doesn't name the file or page ("Attach the test report"), any new attachment or link counts. Witness shows which one was added so a person can see it is the right one. Name the file, for example *Attach "test-report.pdf"*, and Witness checks the name.
-- To tell a Rovo agent's edits from the person who started it, Witness reads the agent-session entries Jira writes in the ticket history. Jira doesn't document these, so if they change, Witness falls back to its "before" picture and treats the person's edits as unattributed.
+- When a criterion doesn't name the file or page ("Attach the test report"), any new attachment or link counts. Claimcheck shows which one was added so a person can see it is the right one. Name the file, for example *Attach "test-report.pdf"*, and Claimcheck checks the name.
+- To tell a Rovo agent's edits from the person who started it, Claimcheck reads the agent-session entries Jira writes in the ticket history. Jira doesn't document these. If an entry is in a format Claimcheck can't read, the panel says so ("Can't tell which edits were the agent's") instead of quietly crediting the agent's edits to the person.
+- The checks are rules over the ticket's text and fields. A section with real-looking text under it passes, even if the text is wrong. That is why every receipt shows the evidence, and why anything the rules can't decide goes to a person.
+
+## How it differs
+
+| | What it does | Claimcheck |
+|---|---|---|
+| Jira agent sessions | Show that an agent's session started and finished | Treats "finished" as a claim and checks it against the acceptance criteria |
+| Rovo Dev code review | Checks a pull request's code against the linked work item | Checks the ticket itself: sections, fields, links, attachments, plus PR and build status |
+| Definition-of-Done checklist apps | People tick boxes; a validator blocks Done until they do | Nobody ticks boxes: the rules read the ticket, and the agent needs no extra steps |
+| Evidence-submission apps | The agent submits evidence through tools; people accept it | The agent submits nothing; Claimcheck reads what changed, finds damage and restores it |
+| Agent approval and audit apps | Approve or log an agent's actions before or as they happen | Checks the result after the agent finishes |
+
+## Pilot
+
+A plain Rovo Studio agent was started with **Start work** on 30 everyday tickets (10 kinds × 3), with no coaching. The tickets and criteria were written by the author, and the rules were tuned on the same tickets, so treat this as a tuned pilot, not a benchmark.
+
+- Finished correctly: 13 of 30. Criteria met: 56 of 96.
+- Jira marked the session "complete" on 15 tickets that were not done.
+- Claimcheck's verdict matched a hand check on all 30 (after fixing two false greens the pilot found: placeholder sections, and "Non-goals" matching "Goals").
+- Sent back 7 failed tickets: criteria met went from 5 of 23 to 17 of 23; 2 of the 7 tickets reached Verified.
+
+The app is deployed to Forge production for the pilot; it has no outside users yet.
 
 ## Try it in two minutes
 
-1. Install the app (see below), then open any project and choose **Witness** in the project's navigation.
+1. Install the app (see below), then open any project and choose **Claimcheck** in the project's navigation.
 2. Press **Create sample tickets**.
-3. Open one of the tickets. In the Witness panel press **Try it: run the test agent**.
-4. The test agent, *Shortcut Sam*, follows a fixed script that cuts corners on purpose. Witness catches it: the agent claimed everything was done, but one criterion is not done and one paragraph was overwritten. Done is blocked.
+3. Open one of the tickets. In the Claimcheck panel press **Try it: run the test agent**.
+4. The test agent, *Shortcut Sam*, follows a fixed script that cuts corners on purpose. Claimcheck catches it: the agent claimed everything was done, but one criterion is not done and one paragraph was overwritten. Done is blocked.
 5. Press **Restore**, then **Send back to agent**. Sam fixes the rest and the receipt turns green.
 
 Shortcut Sam is a scripted test agent, so anyone can see the whole loop in two minutes. With a real agent, open a sample ticket, choose **Start work** and pick any Rovo agent.
@@ -78,13 +106,13 @@ forge install         # choose Jira and your site
 Or run `bash infra/scripts/deploy.sh` for the deploy steps.
 
 Then add the Done gate by hand, once per workflow (Jira requires a person to do this):
-open the workflow, select the transition into **Done**, choose **Add rule**, pick **Witness verified work gate**, and save.
+open the workflow, select the transition into **Done**, choose **Add rule**, pick **Claimcheck verified work gate**, and save.
 
-## How a ticket tells Witness what "done" means
+## How a ticket tells Claimcheck what "done" means
 
-Add a heading called **Acceptance criteria** (or **Definition of done** / **Done when**) and a list under it. Witness understands everyday phrasing:
+Add a heading called **Acceptance criteria** (or **Definition of done** / **Done when**) and a list under it. Claimcheck understands everyday phrasing:
 
-| Criterion | What Witness checks |
+| Criterion | What Claimcheck checks |
 |---|---|
 | Add the label "payments" | the label is on the ticket |
 | Set priority to High | the priority field |
@@ -102,10 +130,10 @@ To be exact, add a tag such as `[check: label payments]` or `[check: section "Ro
 
 ## Rovo and outside agents
 
-- **Witness** (Rovo agent): ask *"check the work on this ticket"*.
-- **Shortcut Sam** (Rovo agent): the test agent, for trying Witness in chat.
-- **MCP server**: `verify-work` and `get-receipt` are exposed to MCP-compatible tools, so a coding agent can check its own work before it says done. Both are read-only: `verify-work` runs the same checks as the panel but saves nothing, so calling it twice gives the same answer. Both only answer about tickets the caller can see. A Jira admin turns this on under **admin.atlassian.com → Apps → Sites → your site → Connected apps → Witness**.
+- **Claimcheck** (Rovo agent): ask *"check the work on this ticket"*.
+- **Shortcut Sam** (Rovo agent): the test agent, for trying Claimcheck in chat.
+- **MCP server**: `verify-work` and `get-receipt` are exposed to MCP-compatible tools, so a coding agent can check its own work before it says done. Both are read-only: `verify-work` runs the same checks as the panel but saves nothing, so calling it twice gives the same answer. Both only answer about tickets the caller can see. A Jira admin turns this on under **admin.atlassian.com → Apps → Sites → your site → Connected apps → Claimcheck**.
 
 ## Data
 
-Everything stays inside Atlassian. Witness uses Forge storage and the Jira REST API, and makes no outside calls. It reports the account IDs it stores to Atlassian's personal data reporting service once a week and removes closed accounts (see [PRIVACY.md](PRIVACY.md)). Outside tools reach the MCP tools through Atlassian's own MCP endpoint, after an admin allows it.
+Everything stays inside Atlassian. Claimcheck uses Forge storage and the Jira REST API, and makes no outside calls. It reports the account IDs it stores to Atlassian's personal data reporting service once a week and removes closed accounts (see [PRIVACY.md](PRIVACY.md)). Outside tools reach the MCP tools through Atlassian's own MCP endpoint, after an admin allows it.

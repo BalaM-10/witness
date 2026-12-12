@@ -4,9 +4,9 @@
  *   job:<ISSUE>      the active or last agent job on a ticket (snapshot, contract, history)
  *   receipt:<ISSUE>  the latest receipt for that ticket
  *   tally:<AGENT>    per-agent verified/total counts
- *   baseline:<ISSUE> the ticket before agent work, used when Witness learns of an agent late
+ *   baseline:<ISSUE> the ticket before agent work, used when Claimcheck learns of an agent late
  *   settings         app settings
- *   meta:accounts    account ids Witness stores, for Atlassian's personal data reporting
+ *   meta:accounts    account ids Claimcheck stores, for Atlassian's personal data reporting
  */
 import { kvs, WhereConditions } from '@forge/kvs';
 

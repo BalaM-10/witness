@@ -10,9 +10,9 @@ import { loadIssueState, snapshotOf, descriptionAuthorsSince } from './issueStat
 import { readContract, needsDevInfo } from '../core/contract.js';
 import { evaluateCriteria } from '../core/checks.js';
 import { parseClaim, isCompletionClaim } from '../core/claim.js';
-import { findDamage } from '../core/damage.js';
+import { findDamage, findAdditions } from '../core/damage.js';
 import { restoreBlock } from '../core/restore.js';
-import { buildReceipt, updateTally, tallyLine, IDENTITY, VERDICT } from '../core/receipt.js';
+import { buildReceipt, updateTally, tallyLine, IDENTITY, VERDICT, fingerprintOf, needsConfirmation } from '../core/receipt.js';
 import { correctionDoc, buildCorrection } from '../core/correction.js';
 import { assessContract } from '../core/quality.js';
 import { paragraph, mention, text, docFromBlocks } from '../core/adf.js';
@@ -102,7 +102,11 @@ async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
     ? parseClaim(foundClaim, job.contract.criteria)
     : previousClaim || null;
 
-  return buildReceipt({ job, results, damage, claim, checkedAt: new Date().toISOString() });
+  const receipt = buildReceipt({ job, results, damage, claim, checkedAt: new Date().toISOString() });
+  // Lets the Done gate see an edit made after this check, even before Jira's event arrives.
+  receipt.fingerprint = fingerprintOf(state, job.contract.criteria);
+  if (receipt.verdict === VERDICT.NO_CONTRACT) receipt.added = findAdditions(job.snapshot, state);
+  return receipt;
 }
 
 /** Checks the agent's claim against the ticket and saves a new receipt. */
@@ -138,8 +142,8 @@ export async function checkWork(issueKey, { claimText, agentName } = {}) {
     const baseline = await store.getBaseline(issueKey);
     const snapshot = baseline?.snapshot || snapshotOf(state);
     note = baseline
-      ? 'Compared with the ticket as Witness last recorded it.'
-      : 'Witness had no earlier picture of this ticket, so it can only check what is on the ticket now, not what changed.';
+      ? 'Compared with the ticket as Claimcheck last recorded it.'
+      : 'Claimcheck had no earlier picture of this ticket, so it can only check what is on the ticket now, not what changed.';
     job = {
       issueKey,
       jobId: `check-${issueKey}`,
@@ -195,7 +199,7 @@ export async function restoreDamage(issueKey, damageId, actor) {
   job.history.push({ at: new Date().toISOString(), event: 'restored', item: item.beforeText?.slice(0, 80), by: actor });
   await store.saveJob(job);
   await jira.addComment(issueKey, docFromBlocks([
-    paragraph(text('Witness restored text the agent had '), text(item.kind === 'removed' ? 'removed' : 'overwritten'), text(', at the request of '), mention(actor, 'user'), text('.')),
+    paragraph(text('Claimcheck restored text the agent had '), text(item.kind === 'removed' ? 'removed' : 'overwritten'), text(', at the request of '), mention(actor, 'user'), text('.')),
   ]));
   return verifyJob(issueKey);
 }
@@ -227,7 +231,7 @@ export async function overrideGate(issueKey, reason, actor) {
   const job = await store.getJob(issueKey);
   const receipt = await store.getReceipt(issueKey);
   if (!job || !receipt) throw new Error('No receipt to override.');
-  const kind = receipt.verdict === VERDICT.NEEDS_REVIEW ? 'confirmed' : 'accepted';
+  const kind = needsConfirmation(receipt) ? 'confirmed' : 'accepted';
   const override = { by: actor, reason: reason.slice(0, 500), at: new Date().toISOString(), kind };
   job.override = override;
   await store.noteAccount(actor);
@@ -237,7 +241,9 @@ export async function overrideGate(issueKey, reason, actor) {
   await store.saveReceipt(receipt);
   await jira.addComment(issueKey, docFromBlocks([
     paragraph(mention(actor, 'user'), text(kind === 'confirmed'
-      ? ` confirmed the criteria Witness could not check automatically. What they checked: ${override.reason}`
+      ? (receipt.verdict === VERDICT.NO_CONTRACT
+        ? ` confirmed the agent's work. The ticket has no acceptance criteria Claimcheck can check. What they checked: ${override.reason}`
+        : ` confirmed the criteria Claimcheck could not check automatically. What they checked: ${override.reason}`)
       : ` accepted this work without full verification. Reason: ${override.reason}`)),
   ]));
   return getReceiptWithTally(issueKey);

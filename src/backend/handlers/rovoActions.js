@@ -36,7 +36,7 @@ export async function verifyWork(payload, context) {
 
 export async function getReceipt(payload, context) {
   const issueKey = issueKeyFrom(payload, context);
-  if (!issueKey) return 'Tell me which ticket, for example "show the Witness receipt for KAN-12".';
+  if (!issueKey) return 'Tell me which ticket, for example "show the Claimcheck receipt for KAN-12".';
   if (!(await callerCanSee(issueKey))) return NO_ACCESS(issueKey);
   return receiptSummary(await getReceiptWithTally(issueKey));
 }
@@ -45,5 +45,5 @@ export async function testAgentSubmitWork(payload, context) {
   const issueKey = issueKeyFrom(payload, context);
   if (!issueKey) return 'Tell me which ticket to work on.';
   const receipt = await runTestAgent(issueKey);
-  return `I finished my work on ${issueKey}. Witness says:\n${receiptSummary(receipt)}`;
+  return `I finished my work on ${issueKey}. Claimcheck says:\n${receiptSummary(receipt)}`;
 }

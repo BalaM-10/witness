@@ -27,12 +27,22 @@ export const jira = {
 
   getRemoteLinks: (key) => call(asApp(), route`/rest/api/3/issue/${key}/remotelink`),
 
-  async getRecentChangelog(key, maxResults = 100) {
+  /**
+   * The newest change-history entries, oldest first. Jira returns at most 100
+   * per page, so long histories are read page by page, up to `maxEntries`.
+   */
+  async getRecentChangelog(key, maxEntries = 1000) {
     const first = await call(asApp(), route`/rest/api/3/issue/${key}/changelog?startAt=0&maxResults=1`);
     const total = first?.total || 0;
-    const startAt = Math.max(0, total - maxResults);
-    const page = await call(asApp(), route`/rest/api/3/issue/${key}/changelog?startAt=${startAt}&maxResults=${maxResults}`);
-    return page?.values || [];
+    const from = Math.max(0, total - maxEntries);
+    const pages = [];
+    for (let startAt = from; startAt < total; startAt += 100) {
+      const page = await call(asApp(), route`/rest/api/3/issue/${key}/changelog?startAt=${startAt}&maxResults=100`);
+      const values = page?.values || [];
+      pages.push(...values);
+      if (values.length < 100) break;
+    }
+    return pages;
   },
 
   /** True when the ticket matches an extra JQL condition (used for development info). */

@@ -1,11 +1,11 @@
 /**
- * Sample tickets created by one-click setup, so Witness can be tried on a
+ * Sample tickets created by one-click setup, so Claimcheck can be tried on a
  * fresh site with no real data. They are the kind of work teams already hand
  * to agents, where the ticket content itself is the deliverable.
  */
 import { heading, paragraph, bulletList, docFromBlocks } from './adf.js';
 
-export const DEMO_LABEL = 'witness-demo';
+export const DEMO_LABEL = 'claimcheck-demo';
 
 export function demoTickets() {
   return [

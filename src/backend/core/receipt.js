@@ -52,7 +52,9 @@ export function buildReceipt({ job, results, damage, claim, checkedAt }) {
 }
 
 export function verdictFor(counts) {
-  if (counts.total === 0) return counts.damage > 0 ? VERDICT.FAILED : VERDICT.NO_CONTRACT;
+  // With no criteria there is no way to tell a requested edit ("tidy the
+  // wording") from an unwanted one, so a person decides; nothing is "failed".
+  if (counts.total === 0) return VERDICT.NO_CONTRACT;
   if (counts.notDone > 0 || counts.damage > 0) return VERDICT.FAILED;
   if (counts.cantVerify > 0) return VERDICT.NEEDS_REVIEW;
   return VERDICT.VERIFIED;
@@ -62,47 +64,106 @@ export function verdictFor(counts) {
  * Decision for the "Done" gate (workflow validator).
  * Tickets no agent has worked on pass as normal. Once an agent has worked on a
  * ticket, Done needs a current "Verified" receipt or a person's recorded
- * decision. Anything else (still working, failed, needs a person, changed
- * since it was verified) is blocked with the reason.
+ * decision. Anything else (not checked yet, still working, failed, no
+ * criteria, needs a person, changed since it was verified) is blocked with
+ * the reason.
+ *
+ * `live` is what the validator read from Jira just now:
+ *   agentSeen: an agent session is in the ticket's history
+ *   agentRunning: the newest session has not ended
+ *   changed: watched fields that differ from what was verified
  */
-export function gateDecision(receipt) {
-  if (!receipt) return { allow: true, message: null };
+export function gateDecision(receipt, live = {}) {
+  const open = 'Open the Claimcheck panel on this ticket';
+  if (!receipt) {
+    if (live.agentRunning) return { allow: false, message: `Claimcheck: an AI agent is still working on this ticket. Wait for it to finish, then open the Claimcheck panel on this ticket.` };
+    if (live.agentSeen) return { allow: false, message: `Claimcheck: an AI agent worked on this ticket and its work has not been checked yet. ${open}; it checks the work when it opens.` };
+    return { allow: true, message: null };
+  }
   if (receipt.override) return { allow: true, message: null };
-  const open = 'Open the Witness panel on this ticket';
-  if (receipt.stale) {
-    return { allow: false, message: `Witness: the ticket changed after it was verified (${(receipt.stale.fields || []).join(', ') || 'edited'}). ${open} and click Re-check.` };
+  const changed = [...new Set([...(receipt.stale?.fields || []), ...(live.changed || [])])];
+  if (receipt.stale || changed.length) {
+    return { allow: false, message: `Claimcheck: the ticket changed after it was verified (${changed.join(', ') || 'edited'}). ${open} and click Re-check.` };
   }
   switch (receipt.verdict) {
     case VERDICT.VERIFIED:
-    case VERDICT.NO_CONTRACT:
       return { allow: true, message: null };
+    case VERDICT.NO_CONTRACT:
+      // A person checking a ticket by hand is not gated; an agent's work is.
+      if (receipt.identity === IDENTITY.AS_PERSON) return { allow: true, message: null };
+      return { allow: false, message: `Claimcheck: an AI agent worked on this ticket, but it has no acceptance criteria to check against. ${open}, review what the agent changed, and confirm the work to allow Done.` };
     case 'working':
-      return { allow: false, message: `Witness: the agent's work has not been checked yet. ${open} and click Re-check.` };
+      return { allow: false, message: `Claimcheck: the agent's work has not been checked yet. ${open} and click Re-check.` };
     case VERDICT.NEEDS_REVIEW: {
       const n = receipt.counts.cantVerify;
-      return { allow: false, message: `Witness: ${n} acceptance ${n > 1 ? 'criteria need' : 'criterion needs'} a person to confirm. ${open} and confirm the work to allow Done.` };
+      return { allow: false, message: `Claimcheck: ${n} acceptance ${n > 1 ? 'criteria need' : 'criterion needs'} a person to confirm. ${open} and confirm the work to allow Done.` };
     }
     default: {
       const parts = [];
       if (receipt.counts.notDone) parts.push(`${receipt.counts.notDone} acceptance ${receipt.counts.notDone > 1 ? 'criteria' : 'criterion'} not done`);
       if (receipt.counts.damage) parts.push(`${receipt.counts.damage} damaged item${receipt.counts.damage > 1 ? 's' : ''} not restored`);
-      return { allow: false, message: `Witness: the agent's work is not verified (${parts.join(', ')}). ${open} to fix it or record an override.` };
+      return { allow: false, message: `Claimcheck: the agent's work is not verified (${parts.join(', ')}). ${open} to fix it or record an override.` };
     }
   }
 }
 
+/** Verdicts a person settles by confirming the work (not overriding a failure). */
+export function needsConfirmation(receipt) {
+  if (!receipt || receipt.override) return false;
+  return receipt.verdict === VERDICT.NEEDS_REVIEW
+    || (receipt.verdict === VERDICT.NO_CONTRACT && receipt.identity !== IDENTITY.AS_PERSON);
+}
+
 /** Message when the gate can't read its own records: block rather than let unchecked work through. */
-export const GATE_ERROR_MESSAGE = 'Witness could not read its check for this ticket, so Done is blocked to be safe. Try again in a minute. If it keeps happening, a Jira admin can remove the Witness rule from this transition.';
+export const GATE_ERROR_MESSAGE = 'Claimcheck could not read its check for this ticket, so Done is blocked to be safe. Try again in a minute. If it keeps happening, a Jira admin can remove the Claimcheck rule from this transition.';
 
 /** Ticket fields whose change makes an earlier "Verified" out of date. */
-export const WATCHED_FIELDS = ['description', 'labels', 'priority', 'attachment', 'Attachment', 'Link', 'issuelinks', 'RemoteIssueLink'];
+export const WATCHED_FIELDS = ['description', 'labels', 'priority', 'status', 'attachment', 'Attachment', 'Link', 'issuelinks', 'RemoteIssueLink'];
 
 /** Marks a verified receipt as out of date when a watched field changed. Returns the receipt or null. */
 export function markStale(receipt, changedFields, at) {
   if (!receipt || receipt.verdict !== VERDICT.VERIFIED || receipt.override) return null;
-  const fields = [...new Set(changedFields.filter((f) => WATCHED_FIELDS.includes(f)).map((f) => f.toLowerCase()))];
+  const watchesStatus = Boolean(receipt.fingerprint?.status);
+  const fields = [...new Set(changedFields
+    .filter((f) => WATCHED_FIELDS.includes(f) && (f !== 'status' || watchesStatus))
+    .map((f) => f.toLowerCase()))];
   if (!fields.length) return null;
   return { ...receipt, stale: { at, fields } };
+}
+
+/** Short stable hash (FNV-1a) so a receipt can remember text without storing it. */
+export function hashText(value) {
+  let h = 0x811c9dc5;
+  const s = String(value ?? '');
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16);
+}
+
+/**
+ * What the ticket looked like when it was verified, small enough to keep in
+ * the receipt. Status is only remembered when a criterion checks it, so
+ * moving the ticket along the board does not undo a "Verified".
+ */
+export function fingerprintOf(state, criteria = []) {
+  const sorted = (xs) => [...(xs || [])].map(String).sort();
+  const watchesStatus = criteria.some((c) => c.check?.type === 'status');
+  return {
+    description: hashText(state.descriptionText),
+    labels: hashText(sorted(state.labels).join('|')),
+    priority: state.priority || null,
+    attachments: hashText(sorted((state.attachments || []).map((a) => a.id)).join('|')),
+    links: hashText(sorted(state.links).join('|')),
+    status: watchesStatus ? (state.status || null) : null,
+  };
+}
+
+/** Names of fingerprint fields that differ between then and now. */
+export function fingerprintChanges(then, now) {
+  if (!then || !now) return [];
+  return Object.keys(then).filter((k) => then[k] !== null && then[k] !== now[k]);
 }
 
 /**

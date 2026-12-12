@@ -5,7 +5,7 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Witness
+      title: Claimcheck
       icon: resource:assets;icon.svg
 
   jira:issueContext:
@@ -14,7 +14,7 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Witness
+      title: Claimcheck
       label: Agent work check
       dynamicProperties:
         function: context-status
@@ -25,7 +25,7 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Witness
+      title: Claimcheck
       icon: resource:assets;icon.svg
 
   scheduledTrigger:
@@ -42,7 +42,7 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Witness setup
+      title: Claimcheck setup
 
   trigger:
     - key: witness-on-created
@@ -72,8 +72,8 @@ modules:
 
   jira:workflowValidator:
     - key: witness-done-gate
-      name: Witness verified work gate
-      description: Blocks the transition while an AI agent's work on the ticket is not verified by Witness.
+      name: Claimcheck verified work gate
+      description: Blocks the transition while an AI agent's work on the ticket is not verified by Claimcheck.
       function: validate-done
       projectTypes:
         - company-managed
@@ -87,7 +87,7 @@ modules:
       description: >
         Checks the work done on a Jira ticket against its acceptance criteria and
         returns what is verified, not done, or damaged. Read-only: it changes
-        nothing on the ticket or in Witness. Call this before reporting that a
+        nothing on the ticket or in Claimcheck. Call this before reporting that a
         ticket is done.
       inputs:
         issueKey:
@@ -109,7 +109,7 @@ modules:
       name: Get receipt
       function: action-get-receipt
       actionVerb: GET
-      description: Returns the latest Witness receipt for a Jira ticket.
+      description: Returns the latest Claimcheck receipt for a Jira ticket.
       inputs:
         issueKey:
           title: Ticket key
@@ -120,7 +120,7 @@ modules:
       name: Submit test work
       function: action-test-agent
       actionVerb: UPDATE
-      description: The built-in test agent works on the ticket and reports done, so Witness can check it.
+      description: The built-in test agent works on the ticket and reports done, so Claimcheck can check it.
       inputs:
         issueKey:
           title: Ticket key
@@ -130,19 +130,19 @@ modules:
 
   rovo:agent:
     - key: witness-agent
-      name: Witness
+      name: Claimcheck
       description: Checks whether work on a Jira ticket really meets its acceptance criteria.
       prompt: resource:prompts;witness-agent.md
       conversationStarters:
         - Check the work on this ticket
-        - Show the Witness receipt
+        - Show the Claimcheck receipt
         - What is still missing before this can be Done?
       actions:
         - verify-work
         - get-receipt
     - key: shortcut-sam
       name: Shortcut Sam (test agent)
-      description: A deliberately sloppy test agent. Ask it to do the ticket and watch Witness catch it.
+      description: A deliberately sloppy test agent. Ask it to do the ticket and watch Claimcheck catch it.
       prompt: resource:prompts;shortcut-sam.md
       conversationStarters:
         - Do this ticket
@@ -151,7 +151,7 @@ modules:
 
   rovo:mcp:
     - key: witness-mcp
-      name: Witness
+      name: Claimcheck
       tools:
         - verify-work
         - get-receipt

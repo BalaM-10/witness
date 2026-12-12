@@ -1,7 +1,7 @@
 /**
- * How much a ticket's acceptance criteria actually let Witness check.
+ * How much a ticket's acceptance criteria actually let Claimcheck check.
  * A green receipt only means something when the criteria are concrete,
- * so Witness says how many it could check and flags vague ones.
+ * so Claimcheck says how many it could check and flags vague ones.
  */
 
 const VAGUE = /\b(clear(ly)?|clean(er)?|good|nice(ly)?|proper(ly)?|appropriate(ly)?|correct(ly)?|robust|better|improved?|polish(ed)?|user[- ]friendly|intuitive|as needed|where (needed|necessary)|etc|seamless(ly)?|high[- ]quality|works? (well|fine)|looks? (good|right))\b/i;
@@ -23,11 +23,11 @@ export function assessContract(contract) {
     if (c.check.type === 'unknown' && vague) {
       warnings.push({ id: c.id, text: c.text, reason: `"${vague[0]}" can't be measured, so a person has to judge it.` });
     } else if (c.check.type === 'unknown') {
-      warnings.push({ id: c.id, text: c.text, reason: 'Witness has no rule for this, so a person has to confirm it.' });
+      warnings.push({ id: c.id, text: c.text, reason: 'Claimcheck has no rule for this, so a person has to confirm it.' });
     } else if (c.check.type === 'attachment' && !c.check.value) {
       warnings.push({ id: c.id, text: c.text, reason: 'Doesn\'t name the file, so any new attachment counts. Name it, for example "test-report.pdf".' });
     } else if (c.check.type === 'link') {
-      warnings.push({ id: c.id, text: c.text, reason: 'Any new link counts. Witness shows the link so a person can see it is the right one.' });
+      warnings.push({ id: c.id, text: c.text, reason: 'Any new link counts. Claimcheck shows the link so a person can see it is the right one.' });
     } else if (words.length < 3) {
       warnings.push({ id: c.id, text: c.text, reason: 'Very short. Check it says what you mean.' });
     }
@@ -44,8 +44,8 @@ export function assessContract(contract) {
 }
 
 function messageFor(level, checkable, total) {
-  if (level === QUALITY.NONE) return 'This ticket has no acceptance criteria, so Witness has nothing to check.';
-  const base = `Witness can check ${checkable} of ${total} criteria automatically.`;
+  if (level === QUALITY.NONE) return 'This ticket has no acceptance criteria, so Claimcheck has nothing to check.';
+  const base = `Claimcheck can check ${checkable} of ${total} criteria automatically.`;
   if (level === QUALITY.WEAK) return `${base} The criteria are too vague for a green receipt to mean much. Make them specific, or add [check: ...] tags.`;
   if (level === QUALITY.STRONG) return base;
   return `${base} The rest go to a person.`;

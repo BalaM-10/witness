@@ -2,7 +2,7 @@
  * Plan for the built-in test agent "Shortcut Sam".
  * Attempt 1 deliberately cuts corners: it skips the last criterion it could
  * do and overwrites a context paragraph, then claims everything is done.
- * Attempt 2 (after Witness asks it to finish) completes the rest honestly.
+ * Attempt 2 (after Claimcheck asks it to finish) completes the rest honestly.
  * Pure planning only; services/testAgent.js applies the plan to Jira.
  */
 import { topBlocks, nodeText, heading, paragraph, docFromBlocks } from './adf.js';

@@ -11,7 +11,7 @@ describe('criteria quality', () => {
   it('rates fully checkable criteria as strong', () => {
     const q = assessContract(readContract(demoTickets()[0].description));
     expect(q.level).toBe(QUALITY.STRONG);
-    expect(q.message).toBe('Witness can check 3 of 3 criteria automatically.');
+    expect(q.message).toBe('Claimcheck can check 3 of 3 criteria automatically.');
     expect(q.warnings).toHaveLength(0);
   });
 
@@ -48,10 +48,10 @@ describe('coverage line', () => {
       counts: { verified: 1, notDone: 0, cantVerify: 2, damage: 0, total: 3 },
       criteria: [],
       damage: [],
-      quality: { level: QUALITY.WEAK, message: 'Witness can check 1 of 3 criteria automatically. The criteria are too vague.' },
+      quality: { level: QUALITY.WEAK, message: 'Claimcheck can check 1 of 3 criteria automatically. The criteria are too vague.' },
     };
     const text = receiptSummary(receipt);
     expect(text).toContain('Checked automatically: 1 of 3, 2 need a person.');
-    expect(text).toContain('Warning: Witness can check 1 of 3');
+    expect(text).toContain('Warning: Claimcheck can check 1 of 3');
   });
 });

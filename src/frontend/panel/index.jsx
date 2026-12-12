@@ -1,5 +1,5 @@
 /**
- * Issue panel: the Witness receipt on the ticket.
+ * Issue panel: the Claimcheck receipt on the ticket.
  * Shows claim vs. reality per acceptance criterion, damage with Restore,
  * who did the work, the agent's track record, and the actions.
  */
@@ -27,12 +27,12 @@ const RESULT_UI = {
 
 const IDENTITY_TEXT = {
   own_account: 'Agent worked under its own account. Every change below is credited to it.',
-  as_person: 'Agent worked as a person. Witness checked when asked, so changes made before then were not observed.',
-  test_agent: 'Built-in test agent. It cuts corners on purpose so you can see Witness catch it.',
-  agent_session: 'Agent worked in a Jira agent session. Jira credits its edits to the person who started it, so Witness treats changes made during the session as the agent\'s.',
+  as_person: 'Agent worked as a person. Claimcheck checked when asked, so changes made before then were not observed.',
+  test_agent: 'Built-in test agent. It cuts corners on purpose so you can see Claimcheck catch it.',
+  agent_session: 'Agent worked in a Jira agent session. Jira credits its edits to the person who started it, so Claimcheck treats changes made during the session as the agent\'s.',
 };
 
-function useWitness() {
+function useClaimcheck() {
   const [view, setView] = useState(null);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -100,14 +100,14 @@ function DamageItem({ item, onRestore, busy }) {
       )}
       {!item.restored && !item.restorable && (
         <Text size="small">{item.kind === 'attachment_removed'
-          ? 'Jira deletes attachments permanently, so Witness can\'t put this back. Upload the file again.'
+          ? 'Jira deletes attachments permanently, so Claimcheck can\'t put this back. Upload the file again.'
           : 'This can\'t be put back automatically.'}</Text>
       )}
     </SectionMessage>
   );
 }
 
-function Receipt({ receipt, gate, busy, run }) {
+function Receipt({ receipt, gate, confirm, busy, run }) {
   const [overriding, setOverriding] = useState(false);
   const [more, setMore] = useState(false);
   const [reason, setReason] = useState('');
@@ -116,7 +116,7 @@ function Receipt({ receipt, gate, busy, run }) {
   const { counts } = receipt;
   const isTest = receipt.agent?.kind === 'test';
   const canSendBack = receipt.verdict === 'failed' && !receipt.override;
-  const needsPerson = receipt.verdict === 'needs_review' && !receipt.override;
+  const needsPerson = confirm ?? (receipt.verdict === 'needs_review' && !receipt.override);
   const falseClaims = receipt.criteria.filter((c) => c.falseClaim).length;
 
   return (
@@ -151,10 +151,17 @@ function Receipt({ receipt, gate, busy, run }) {
         </Stack>
       )}
 
+      {receipt.verdict === 'no_contract' && receipt.added?.length > 0 && (
+        <Stack space="space.100">
+          <Heading size="xsmall">What the agent added</Heading>
+          {receipt.added.map((t, i) => <SectionMessage key={`add-${i}`} appearance="information"><Text>{t}</Text></SectionMessage>)}
+        </Stack>
+      )}
+
       {/* 3. Damage, each with a one-click Restore */}
       {agentDamage.length > 0 && (
         <Stack space="space.100">
-          <Heading size="xsmall">Changes the agent shouldn't have made</Heading>
+          <Heading size="xsmall">{receipt.verdict === 'no_contract' ? 'What the agent replaced or removed (check it is what was asked)' : "Changes the agent shouldn't have made"}</Heading>
           {agentDamage.map((d) => <DamageItem key={d.id} item={d} busy={busy} onRestore={(id) => run('restore', { damageId: id })} />)}
         </Stack>
       )}
@@ -163,7 +170,7 @@ function Receipt({ receipt, gate, busy, run }) {
 
       {receipt.stale && (
         <SectionMessage appearance="warning" title="Changed since it was verified">
-          <Text>Someone edited {receipt.stale.fields.join(', ')} after Witness verified this ticket. Click Re-check before moving it to Done.</Text>
+          <Text>Someone edited {receipt.stale.fields.join(', ')} after Claimcheck verified this ticket. Click Re-check before moving it to Done.</Text>
         </SectionMessage>
       )}
       {!gate.allow && !receipt.stale && <SectionMessage appearance="error" title="Done is blocked"><Text>{gate.message}</Text></SectionMessage>}
@@ -232,8 +239,8 @@ function Empty({ contract, quality, busy, run }) {
   const n = contract?.criteria?.length || 0;
   return (
     <Stack space="space.200">
-      <Text>Witness hasn't seen an AI agent work on this ticket yet. When one does, Witness checks the work here before it can be marked Done.</Text>
-      <Text size="small">Setup, settings and a report of agent work are on the Witness page in this project's navigation.</Text>
+      <Text>Claimcheck hasn't seen an AI agent work on this ticket yet. When one does, Claimcheck checks the work here before it can be marked Done.</Text>
+      <Text size="small">Setup, settings and a report of agent work are on the Claimcheck page in this project's navigation.</Text>
       {n > 0
         ? (
           <Stack space="space.100">
@@ -241,7 +248,7 @@ function Empty({ contract, quality, busy, run }) {
             <CriteriaQuality quality={quality} />
           </Stack>
         )
-        : <SectionMessage appearance="warning" title="No acceptance criteria"><Text>Add an "Acceptance criteria" heading with a list below it, so Witness knows what "done" means.</Text></SectionMessage>}
+        : <SectionMessage appearance="warning" title="No acceptance criteria"><Text>Add an "Acceptance criteria" heading with a list below it, so Claimcheck knows what "done" means.</Text></SectionMessage>}
       <ButtonGroup>
         <Button appearance="primary" isDisabled={!!busy} onClick={() => run('runTestAgent')}>
           {busy === 'runTestAgent' ? 'Test agent working…' : 'Try it: run the test agent'}
@@ -257,13 +264,14 @@ function Empty({ contract, quality, busy, run }) {
 }
 
 function App() {
-  const { view, busy, error, run } = useWitness();
-  if (!view && !error) return <Spinner label="Loading Witness" />;
+  const { view, busy, error, run } = useClaimcheck();
+  if (!view && !error) return <Spinner label="Loading Claimcheck" />;
   return (
     <Stack space="space.200">
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
+      {view?.detection && <SectionMessage appearance="warning" title="Can't tell which edits were the agent's"><Text>{view.detection}</Text></SectionMessage>}
       {view?.receipt
-        ? <Receipt receipt={view.receipt} gate={view.gate} busy={busy} run={run} />
+        ? <Receipt receipt={view.receipt} gate={view.gate} confirm={view.confirm} busy={busy} run={run} />
         : view && <Empty contract={view.contract} quality={view.quality} busy={busy} run={run} />}
     </Stack>
   );

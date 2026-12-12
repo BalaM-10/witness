@@ -61,7 +61,7 @@ function cleanText(value) {
 /**
  * Turns one criterion into a machine check.
  * Supports an explicit tag, e.g. [check: label hotfix], and common phrasings.
- * Returns { type: 'unknown' } when no reliable check exists; Witness then
+ * Returns { type: 'unknown' } when no reliable check exists; Claimcheck then
  * reports "Can't verify" instead of guessing.
  */
 export function inferCheck(raw) {

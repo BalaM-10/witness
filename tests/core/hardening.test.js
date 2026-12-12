@@ -171,3 +171,52 @@ describe('a section needs real content (found in the pilot runs)', () => {
     expect(emptySectionReason('VPN access is required before day one.')).toBeNull();
   });
 });
+
+describe('Done gate after the second review', () => {
+  const base = { counts: { verified: 0, notDone: 0, cantVerify: 0, damage: 0, total: 0 } };
+  it('no criteria: agent work needs a person, a person checking by hand does not', () => {
+    expect(gateDecision({ ...base, verdict: 'no_contract', identity: 'agent_session' }).allow).toBe(false);
+    expect(gateDecision({ ...base, verdict: 'no_contract', identity: 'as_person' }).allow).toBe(true);
+  });
+  it('no receipt: blocks when the live history shows an agent', () => {
+    expect(gateDecision(null, { agentSeen: true }).allow).toBe(false);
+    expect(gateDecision(null, { agentSeen: true, agentRunning: true }).message).toMatch(/still working/);
+  });
+  it('a live change blocks a verified receipt', () => {
+    const d = gateDecision({ ...base, verdict: 'verified' }, { changed: ['description'] });
+    expect(d.allow).toBe(false);
+    expect(d.message).toMatch(/description/);
+  });
+  it('status changes only count when a criterion checks status', () => {
+    const verified = { ...base, verdict: 'verified', fingerprint: { status: null } };
+    expect(markStale(verified, ['status'], 'now')).toBeNull();
+    expect(markStale({ ...verified, fingerprint: { status: 'In Review' } }, ['status'], 'now').stale.fields).toEqual(['status']);
+  });
+});
+
+describe('review of no-criteria work (live run WIT-17)', () => {
+  it('two paragraphs joined into one is not "removed", and the new list is shown as added', async () => {
+    const { findDamage, findAdditions } = await import('../../src/backend/core/damage.js');
+    const t = (x) => ({ type: 'text', text: x });
+    const before = { description: { type: 'doc', version: 1, content: [
+      { type: 'paragraph', content: [t('The release notes are rough. Please tidy the wording.')] },
+      { type: 'paragraph', content: [t('Draft: fixd crash on export.')] },
+    ] }, attachments: [], labels: [] };
+    const after = { description: { type: 'doc', version: 1, content: [
+      { type: 'paragraph', content: [t('The release notes are rough. Please tidy the wording.'), { type: 'hardBreak' }, t('Draft: fixd crash on export.')] },
+      { type: 'paragraph', content: [t('Tidied Release Notes:')] },
+      { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [t('Fixed crash on export.')] }] }] },
+    ] }, attachments: [], labels: [] };
+    expect(findDamage(before, after)).toEqual([]);
+    const added = findAdditions(before, after);
+    expect(added.join(' ')).toMatch(/Tidied Release Notes/);
+    expect(added.join(' ')).toMatch(/Fixed crash on export/);
+  });
+  it('real overwrites are still caught', async () => {
+    const { findDamage } = await import('../../src/backend/core/damage.js');
+    const p = (x) => ({ type: 'paragraph', content: [{ type: 'text', text: x }] });
+    const before = { description: { type: 'doc', version: 1, content: [p('Keep the rollback window at 30 minutes.')] }, attachments: [], labels: [] };
+    const after = { description: { type: 'doc', version: 1, content: [p('Rollback is not needed.')] }, attachments: [], labels: [] };
+    expect(findDamage(before, after).map((d) => d.kind)).toEqual(['overwritten']);
+  });
+});

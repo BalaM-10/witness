@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys Witness to the development environment and upgrades the install.
+# Deploys Claimcheck to the development environment and upgrades the install.
 # Run from the project root in Git Bash:  bash infra/scripts/deploy.sh
 set -euo pipefail
 

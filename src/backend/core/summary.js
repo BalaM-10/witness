@@ -9,9 +9,9 @@ import { coverageLine, QUALITY } from './quality.js';
 const ICON = { [RESULT.VERIFIED]: '✓', [RESULT.NOT_DONE]: '✗', [RESULT.CANT_VERIFY]: '?' };
 
 export function receiptSummary(receipt) {
-  if (!receipt) return 'Witness has no record of agent work on this ticket yet.';
+  if (!receipt) return 'Claimcheck has no record of agent work on this ticket yet.';
   const lines = [];
-  lines.push(`Witness receipt for ${receipt.issueKey}: ${headline(receipt)}`);
+  lines.push(`Claimcheck receipt for ${receipt.issueKey}: ${headline(receipt)}`);
   if (receipt.counts?.total) lines.push(coverageLine(receipt.counts));
   if (receipt.note) lines.push(`Note: ${receipt.note}`);
   if (receipt.quality?.level === QUALITY.WEAK) lines.push(`Warning: ${receipt.quality.message}`);
@@ -32,7 +32,7 @@ export function receiptSummary(receipt) {
     lines.push('Do not report this ticket as done yet: a person has to confirm the ? items.');
   }
   if (receipt.stale) lines.push('The ticket changed after this receipt was made. Ask for a fresh check.');
-  if (receipt.readOnly) lines.push('(This check changed nothing on the ticket or in Witness.)');
+  if (receipt.readOnly) lines.push('(This check changed nothing on the ticket or in Claimcheck.)');
   return lines.join('\n');
 }
 

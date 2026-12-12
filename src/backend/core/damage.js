@@ -35,9 +35,14 @@ export function diffBlocks(beforeDoc, afterDoc) {
  * @param after   current state  { description, attachments[], labels[] }
  * @param authorship { descriptionAuthors: string[], agentIds: string[] }
  */
+const norm = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+
 export function findDamage(before, after, authorship = {}) {
   const items = [];
   const { a, b, ops } = diffBlocks(before.description, after.description);
+  // Text that still exists somewhere in the description was moved or joined
+  // with other text (for example two paragraphs merged), not lost.
+  const keptText = norm(b.map(nodeText).join(' '));
   let n = 0;
   for (let k = 0; k < ops.length; k += 1) {
     const op = ops[k];
@@ -45,6 +50,7 @@ export function findDamage(before, after, authorship = {}) {
     const beforeBlock = a[op.i];
     const beforeText = nodeText(beforeBlock);
     if (!beforeText.trim()) continue;
+    if (keptText.includes(norm(beforeText))) continue;
     const next = ops[k + 1];
     if (next && next.op === 'insert') {
       const afterBlock = b[next.j];
@@ -93,4 +99,23 @@ function isDescriptionItem(item) {
 function descriptionChangedOnlyByPeople({ descriptionAuthors, agentIds }) {
   if (!descriptionAuthors || descriptionAuthors.length === 0 || !agentIds) return false;
   return descriptionAuthors.every((id) => !agentIds.includes(id));
+}
+
+/**
+ * New text the agent added to the description (blocks whose text was not
+ * there before). Shown so a person can review work that has no criteria.
+ */
+export function findAdditions(before, after, { limit = 5, maxChars = 300 } = {}) {
+  const { b, ops } = diffBlocks(before.description, after.description);
+  const oldText = norm(topBlocksText(before.description));
+  return ops
+    .filter((op) => op.op === 'insert')
+    .map((op) => nodeText(b[op.j]).trim())
+    .filter((t) => t && !oldText.includes(norm(t)))
+    .slice(0, limit)
+    .map((t) => (t.length > maxChars ? `${t.slice(0, maxChars)}…` : t));
+}
+
+function topBlocksText(doc) {
+  return topBlocks(doc).map(nodeText).join(' ');
 }

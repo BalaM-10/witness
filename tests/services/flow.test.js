@@ -126,7 +126,7 @@ describe('one-click setup', () => {
   it('creates the three sample tickets', async () => {
     const created = await createDemoTickets('KAN');
     expect(created).toHaveLength(3);
-    expect(db.issues.get(created[0].key).fields.labels).toContain('witness-demo');
+    expect(db.issues.get(created[0].key).fields.labels).toContain('claimcheck-demo');
   });
 });
 
@@ -171,7 +171,7 @@ describe('test agent journey', () => {
     expect((await validateDone({ issue: { key } })).result).toBe(true);
   });
 
-  it('blocks Done when Witness cannot read its own records (fails closed)', async () => {
+  it('blocks Done when Claimcheck cannot read its own records (fails closed)', async () => {
     const [first] = await createDemoTickets('KAN');
     await runTestAgent(first.key);
     db.failReads = true;
@@ -289,7 +289,7 @@ describe('real agent via Jira events', () => {
     expect(receipt.claim.text).toMatch(/work is now done/);
     expect(receipt.verdict).toBe('failed');
 
-    // Rovo agents ignore the app's mentions, so Witness asks a person to send it back.
+    // Rovo agents ignore the app's mentions, so Claimcheck asks a person to send it back.
     const note = db.comments.at(-1);
     expect(note.asUser).toBeFalsy();
     expect(JSON.stringify(note.body)).toContain('Send back to agent');
@@ -320,7 +320,7 @@ describe('real agent via Jira events', () => {
     expect(db.comments.at(-1).asUser).toBe(true);
     expect(JSON.stringify(db.comments.at(-1).body)).toContain(AGENT_ID);
 
-    // The mention wakes the agent in a new session; Witness keeps the same job.
+    // The mention wakes the agent in a new session; Claimcheck keeps the same job.
     marker('STARTED', 's2', Date.now());
     db.actor = PERSON_ID;
     const desc = structuredClone(issue.fields.description);
@@ -463,7 +463,7 @@ describe('agent sessions that end without an edit event (found in the pilot runs
     expect(db.kv.get(`job:${first.key}`).agent.sessionId).toBe('new');
   });
 
-  it('the background sweep finds ended sessions on tickets Witness knows', async () => {
+  it('the background sweep finds ended sessions on tickets Claimcheck knows', async () => {
     const created = await createDemoTickets('KAN');
     const issue = db.issues.get(created[1].key);
     marker(issue, 'STARTED', 's9', Date.now() - 5000);
@@ -501,6 +501,121 @@ describe('races between events', () => {
     expect(results.flat()).toHaveLength(1);
     const asked = db.comments.slice(before).filter((c) => JSON.stringify(c.body).includes('Send back to agent'));
     expect(asked).toHaveLength(1);
-    expect(JSON.stringify(asked[0].body)).not.toContain('Witness: ');
+    expect(JSON.stringify(asked[0].body)).not.toContain('Claimcheck: ');
+  });
+});
+
+describe('Done gate reads Jira live (second review)', () => {
+  const marker = (issue, eventType, sessionId, at, raw) => issue.changelog.push({
+    created: new Date(at).toISOString(),
+    author: { accountId: PERSON_ID },
+    items: [{ field: 'AgentSession', to: raw ?? JSON.stringify({ v: 1, eventType, sessionId, agentAccountId: AGENT_ID, authorAccountId: PERSON_ID }) }],
+  });
+
+  it('blocks Done after an agent session that has not been checked yet', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    marker(issue, 'STARTED', 'u1', Date.now() - 20000);
+    marker(issue, 'COMPLETED', 'u1', Date.now() - 10000);
+    expect(db.kv.get(`receipt:${first.key}`)).toBeUndefined();
+    const gate = await validateDone({ issue: { key: first.key } });
+    expect(gate.result).toBe(false);
+    expect(gate.errorMessage).toMatch(/not been checked yet/);
+  });
+
+  it('blocks Done while an agent session is still running', async () => {
+    const [first] = await createDemoTickets('KAN');
+    marker(db.issues.get(first.key), 'STARTED', 'u2', Date.now() - 5000);
+    const gate = await validateDone({ issue: { key: first.key } });
+    expect(gate.result).toBe(false);
+    expect(gate.errorMessage).toMatch(/still working/);
+  });
+
+  it('still lets tickets no agent touched through', async () => {
+    const [first] = await createDemoTickets('KAN');
+    expect((await validateDone({ issue: { key: first.key } })).result).toBe(true);
+  });
+
+  it('agent work on a ticket with no criteria needs a person to confirm', async () => {
+    const created = await createDemoTickets('KAN');
+    const key = created[0].key;
+    const issue = db.issues.get(key);
+    issue.fields.description = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Tidy up the release notes.' }] }] };
+    db.kv.delete(`baseline:${key}`); // the ticket was written this way before the agent came
+    marker(issue, 'STARTED', 'n1', Date.now() - 20000);
+    marker(issue, 'COMPLETED', 'n1', Date.now() - 10000);
+    const [receipt] = await checkEndedSessions(key);
+    expect(receipt.verdict).toBe('no_contract');
+    const gate = await validateDone({ issue: { key } });
+    expect(gate.result).toBe(false);
+    expect(gate.errorMessage).toMatch(/no acceptance criteria/);
+    const after = await overrideGate(key, 'Read the notes, they are fine', PERSON_ID);
+    expect(after.override.kind).toBe('confirmed');
+    expect((await validateDone({ issue: { key } })).result).toBe(true);
+  });
+
+  it('a requested rewrite on a ticket with no criteria goes to a person, not back to the agent (live run WIT-16)', async () => {
+    const created = await createDemoTickets('KAN');
+    const key = created[0].key;
+    const issue = db.issues.get(key);
+    const para = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+    issue.fields.description = { type: 'doc', version: 1, content: [para('Please tidy the wording.'), para('Draft: Fixed login bug.')] };
+    const { refreshBaseline } = await import('../../src/backend/services/jobs.js');
+    await refreshBaseline(key);
+    marker(issue, 'STARTED', 'w1', Date.now() - 20000);
+    issue.fields.description = { type: 'doc', version: 1, content: [para('Please tidy the wording.'), para('Resolved an issue that prevented users from logging in.')] };
+    marker(issue, 'COMPLETED', 'w1', Date.now() - 10000);
+    const asked = [];
+    const [receipt] = await checkEndedSessions(key, { onFailed: async (k) => asked.push(k) });
+    expect(receipt.verdict).toBe('no_contract');
+    expect(receipt.damage.filter((d) => d.byAgent).length).toBeGreaterThan(0); // shown for review
+    expect(asked).toEqual([]);
+    expect((await validateDone({ issue: { key } })).errorMessage).toMatch(/review what the agent changed/);
+  });
+
+  it('catches an edit made right after Verified, before Jira\'s event arrives', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const key = first.key;
+    await runTestAgent(key);
+    for (const item of db.kv.get(`receipt:${key}`).damage.filter((d) => !d.restored)) await restoreDamage(key, item.id, PERSON_ID);
+    await sendBackToAgent(key, { runTestAgentFix });
+    expect(db.kv.get(`receipt:${key}`).verdict).toBe('verified');
+    expect((await validateDone({ issue: { key } })).result).toBe(true);
+    // A label is removed; no onUpdated event has reached Claimcheck yet.
+    db.issues.get(key).fields.labels = [];
+    const gate = await validateDone({ issue: { key } });
+    expect(gate.result).toBe(false);
+    expect(gate.errorMessage).toMatch(/changed after it was verified \(labels\)/);
+  });
+
+  it('moving a verified ticket along the board does not undo Verified, unless a criterion checks status', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const key = first.key;
+    await runTestAgent(key);
+    for (const item of db.kv.get(`receipt:${key}`).damage.filter((d) => !d.restored)) await restoreDamage(key, item.id, PERSON_ID);
+    await sendBackToAgent(key, { runTestAgentFix });
+    db.issues.get(key).fields.status = { name: 'In Review', statusCategory: { key: 'indeterminate' } };
+    expect((await validateDone({ issue: { key } })).result).toBe(true);
+    // Remember status as if a criterion checked it: now a move counts as a change.
+    const r = db.kv.get(`receipt:${key}`);
+    r.fingerprint.status = 'In Progress';
+    db.kv.set(`receipt:${key}`, r);
+    expect((await validateDone({ issue: { key } })).result).toBe(false);
+  });
+
+  it('blocks Done when Jira\'s history cannot be read (fails closed)', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    Object.defineProperty(issue, 'changelog', { get() { throw new Error('Jira unavailable'); }, configurable: true });
+    const gate = await validateDone({ issue: { key: first.key } });
+    expect(gate.result).toBe(false);
+  });
+
+  it('says so when Jira\'s session record is in a format Claimcheck cannot read', async () => {
+    const { unreadableSessionMarkers } = await import('../../src/backend/core/agentSession.js');
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    marker(issue, null, null, Date.now(), '{"kind":"something new"}');
+    expect(unreadableSessionMarkers(issue.changelog)).toBe(1);
   });
 });

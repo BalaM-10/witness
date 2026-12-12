@@ -9,7 +9,7 @@
  *
  * Jira agent sessions ("Start work" with a Rovo agent) edit the ticket as the
  * person who started them, and Jira sends no event for the session itself.
- * Witness reads the session markers in the ticket's change history to tell
+ * Claimcheck reads the session markers in the ticket's change history to tell
  * the agent's edits from the person's.
  */
 import { jira } from '../services/jira.js';
@@ -161,7 +161,7 @@ async function isVerifyStatus(name) {
 /**
  * Automatic send-back. Agents with their own account are mentioned by the app.
  * Rovo agents started with "Start work" only answer people, so for them
- * Witness asks a person (in a comment) to click Send back instead of
+ * Claimcheck asks a person (in a comment) to click Send back instead of
  * pretending the app's mention reached the agent.
  */
 export async function maybeSendBack(issueKey, receipt, staleJob) {
@@ -173,7 +173,7 @@ export async function maybeSendBack(issueKey, receipt, staleJob) {
   if (job.identity === IDENTITY.AGENT_SESSION) {
     if (!(await store.claimOnce(`asked:${issueKey}:${job.jobId}:${job.attempt}`))) return;
     await jira.addComment(issueKey, docFromBlocks([
-      paragraph(text(`The agent's work is not verified yet (${receipt.counts.verified} of ${receipt.counts.total} criteria). Rovo agents only respond to people, so open the Witness panel on this ticket and click "Send back to agent".`)),
+      paragraph(text(`The agent's work is not verified yet (${receipt.counts.verified} of ${receipt.counts.total} criteria). Rovo agents only respond to people, so open the Claimcheck panel on this ticket and click "Send back to agent".`)),
     ])).catch((e) => log(`${issueKey}: note skipped: ${e.message}`));
     job.history.push({ at: new Date().toISOString(), event: 'asked_person', attempt: job.attempt });
     await store.saveJob(job);

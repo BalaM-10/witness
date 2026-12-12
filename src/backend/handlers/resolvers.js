@@ -8,12 +8,12 @@ import { store } from '../services/store.js';
 import { getReceiptWithTally, verifyJob, restoreDamage, sendBackToAgent, overrideGate, startJob, refreshBaseline, isOpen } from '../services/jobs.js';
 import { runTestAgent, runTestAgentFix } from '../services/testAgent.js';
 import { createDemoTickets, adminState } from '../services/setup.js';
-import { gateDecision, IDENTITY } from '../core/receipt.js';
+import { gateDecision, needsConfirmation, IDENTITY } from '../core/receipt.js';
 import { readContract } from '../core/contract.js';
 import { assessContract } from '../core/quality.js';
 import { loadIssueState } from '../services/issueState.js';
 import { buildReport } from '../core/report.js';
-import { checkEndedSessions } from '../services/sessions.js';
+import { checkEndedSessions, readSessions } from '../services/sessions.js';
 import { maybeSendBack } from './triggers.js';
 
 const resolver = new Resolver();
@@ -28,7 +28,7 @@ async function requireEdit(req) {
 }
 
 async function requireAdmin() {
-  if (!(await jira.userIsAdmin())) throw new Error('Only Jira admins can change Witness settings.');
+  if (!(await jira.userIsAdmin())) throw new Error('Only Jira admins can change Claimcheck settings.');
 }
 
 function safe(fn) {
@@ -42,12 +42,15 @@ function safe(fn) {
   };
 }
 
-async function panelView(key, receipt) {
+async function panelView(key, receipt, { unreadable = 0 } = {}) {
   const current = receipt || (await getReceiptWithTally(key));
-  if (current) return { receipt: current, gate: gateDecision(current) };
+  const detection = unreadable > 0
+    ? `Jira's record of ${unreadable === 1 ? 'an agent session' : `${unreadable} agent sessions`} on this ticket is in a format Claimcheck can't read. Edits made in those sessions may be credited to the person who started them, so check this ticket by hand.`
+    : null;
+  if (current) return { receipt: current, gate: gateDecision(current), confirm: needsConfirmation(current), detection };
   const { state } = await loadIssueState(key);
   const contract = readContract(state.description);
-  return { receipt: null, contract, quality: assessContract(contract), gate: gateDecision(null) };
+  return { receipt: null, contract, quality: assessContract(contract), gate: gateDecision(null), detection };
 }
 
 resolver.define('getPanel', safe(async (req) => {
@@ -55,8 +58,15 @@ resolver.define('getPanel', safe(async (req) => {
   const job = await store.getJob(key);
   if (!isOpen(job) && !(await store.getBaseline(key))) await refreshBaseline(key).catch(() => {});
   // Jira sends no event when an agent session ends, so look when someone opens the ticket.
-  await checkEndedSessions(key, { onFailed: maybeSendBack }).catch((e) => console.warn('[witness] session check skipped', e.message));
-  return panelView(key);
+  let unreadable = 0;
+  try {
+    const read = await readSessions(key);
+    unreadable = read.unreadable;
+    await checkEndedSessions(key, { sessions: read.sessions, onFailed: maybeSendBack });
+  } catch (e) {
+    console.warn('[witness] session check skipped', e.message);
+  }
+  return panelView(key, null, { unreadable });
 }));
 
 resolver.define('recheck', safe(async (req) => {
@@ -69,7 +79,7 @@ resolver.define('checkNow', safe(async (req) => {
   await startJob(
     key,
     { id: req.context.accountId, name: 'Work on this ticket', kind: 'person-invoked' },
-    { identity: IDENTITY.AS_PERSON, note: 'Checked on request. Witness was not watching earlier, so changes made before now were not observed.' },
+    { identity: IDENTITY.AS_PERSON, note: 'Checked on request. Claimcheck was not watching earlier, so changes made before now were not observed.' },
   );
   return panelView(key, await verifyJob(key, { source: 'manual' }));
 }));

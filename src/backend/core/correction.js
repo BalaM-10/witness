@@ -1,5 +1,5 @@
 /**
- * The message Witness posts to an agent when its work is not verified:
+ * The message Claimcheck posts to an agent when its work is not verified:
  * exactly what is missing, what was restored, and what to do next.
  */
 import { RESULT } from './checks.js';
@@ -22,12 +22,12 @@ export function buildCorrection(receipt) {
 export function correctionDoc(receipt, agentAccountId, agentName) {
   const { lines } = buildCorrection(receipt);
   const intro = agentAccountId
-    ? paragraph(mention(agentAccountId, agentName || 'agent'), text(' Witness checked your work on this ticket. It is not finished yet:'))
-    : paragraph(`${agentName || 'Agent'}: Witness checked your work on this ticket. It is not finished yet:`);
+    ? paragraph(mention(agentAccountId, agentName || 'agent'), text(' Claimcheck checked your work on this ticket. It is not finished yet:'))
+    : paragraph(`${agentName || 'Agent'}: Claimcheck checked your work on this ticket. It is not finished yet:`);
   return docFromBlocks([
     intro,
     bulletList(lines),
-    paragraph('Please complete the missing items and reply when done. Witness will check again automatically.'),
+    paragraph('Please complete the missing items and reply when done. Claimcheck will check again automatically.'),
   ]);
 }
 

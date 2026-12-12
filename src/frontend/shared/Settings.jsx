@@ -17,7 +17,7 @@ export function GateSteps({ number }) {
       <List type="ordered">
         <ListItem><Text>Open the project's workflow in the workflow editor.</Text></ListItem>
         <ListItem><Text>Select the transition into <Strong>Done</Strong> and choose <Strong>Add rule</Strong>.</Text></ListItem>
-        <ListItem><Text>Pick <Strong>Witness verified work gate</Strong> and save the workflow.</Text></ListItem>
+        <ListItem><Text>Pick <Strong>Claimcheck verified work gate</Strong> and save the workflow.</Text></ListItem>
       </List>
     </Stack>
   );
@@ -46,7 +46,7 @@ export function SettingsForm({ initial, canEdit = true, number }) {
       {message && <SectionMessage appearance={message.appearance}><Text>{message.text}</Text></SectionMessage>}
       <Inline space="space.100" alignBlock="center">
         <Toggle id="autoCorrect" isDisabled={!canEdit} isChecked={settings.autoCorrect} onChange={() => setSettings((s) => ({ ...s, autoCorrect: !s.autoCorrect }))} />
-        <Label labelFor="autoCorrect">Send unfinished work back automatically (agents with their own account). For Rovo agents, Witness asks a person to press Send back, because Rovo agents only respond to people.</Label>
+        <Label labelFor="autoCorrect">Send unfinished work back automatically (agents with their own account). For Rovo agents, Claimcheck asks a person to press Send back, because Rovo agents only respond to people.</Label>
       </Inline>
       <Label labelFor="maxAttempts">Attempts before a person takes over</Label>
       <Textfield id="maxAttempts" type="number" isDisabled={!canEdit} defaultValue={String(settings.maxAttempts)} onChange={(e) => { const v = e.target.value; setSettings((s) => ({ ...s, maxAttempts: v })); }} />

@@ -1,6 +1,6 @@
 /**
  * "Shortcut Sam", the built-in test agent (W-11).
- * Lets anyone see Witness work in under a minute on a fresh site.
+ * Lets anyone see Claimcheck work in under a minute on a fresh site.
  * Its edits are made by the app's own account, so they are traceable.
  */
 import { jira } from './jira.js';
@@ -26,7 +26,7 @@ export async function runTestAgent(issueKey) {
   return verifyJob(issueKey, { claimText: plan.claim, source: 'test-agent' });
 }
 
-/** Sam's second attempt, after Witness sends the work back. */
+/** Sam's second attempt, after Claimcheck sends the work back. */
 export async function runTestAgentFix(issueKey, attempt) {
   const job = await store.getJob(issueKey);
   const receipt = await store.getReceipt(issueKey);

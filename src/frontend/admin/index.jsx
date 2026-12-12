@@ -38,13 +38,13 @@ function App() {
 
   return (
     <Stack space="space.300">
-      <Heading size="medium">Witness</Heading>
-      <Text>Witness checks the work AI agents do on Jira tickets against the acceptance criteria, shows a receipt on the ticket, sends unfinished work back to the agent, and blocks Done until it is verified.</Text>
+      <Heading size="medium">Claimcheck</Heading>
+      <Text>Claimcheck checks the work AI agents do on Jira tickets against the acceptance criteria, shows a receipt on the ticket, sends unfinished work back to the agent, and blocks Done until it is verified.</Text>
       {message && <SectionMessage appearance={message.appearance}><Text>{message.text}</Text></SectionMessage>}
 
       <Stack space="space.100">
         <Heading size="small">1. Create sample tickets</Heading>
-        <Text>Three tickets with acceptance criteria, labelled witness-demo, so you can see Witness work in a minute.</Text>
+        <Text>Three tickets with acceptance criteria, labelled claimcheck-demo, so you can see Claimcheck work in a minute.</Text>
         <Label labelFor="project">Project</Label>
         <Select inputId="project" options={options} value={project} onChange={setProject} placeholder="Choose a project" />
         <Inline>
@@ -58,7 +58,7 @@ function App() {
       <GateSteps number={2} />
       {state?.settings && <SettingsForm initial={state.settings} number={3} />}
 
-      <Text size="small">Each project also has a Witness page (in the project's navigation) with a report of agent work and these same settings.</Text>
+      <Text size="small">Each project also has a Claimcheck page (in the project's navigation) with a report of agent work and these same settings.</Text>
     </Stack>
   );
 }
