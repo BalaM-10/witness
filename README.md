@@ -61,6 +61,10 @@ A plain Rovo Studio agent was started with **Start work** on 30 everyday tickets
 
 The app is deployed to Forge production for the pilot; it has no outside users yet.
 
+### A second agent
+
+The same 12 tickets, fresh copies, run with Rovo's *Think deeper* reasoning instead of *Quick answers*: 5 sessions edited the ticket, 6 changed nothing (3 ended in a broken reply, 2 asked for missing files, and one told the person "I have completed the task" with nothing changed in the ticket history). Claimcheck marked 0 tickets and 3 criteria Verified, all correct; HOLD-26 copied HOLD-1's write-up word for word, and Claimcheck traced its figures back to HOLD-1. Details: [infra/eval/AGENT2.md](infra/eval/AGENT2.md).
+
 ### Figures the agent made up
 
 Claimcheck lists specifics the agent added (times, dates, ticket keys, amounts, counts) that appear nowhere on the ticket, and fields it changed that no criterion asked for. On the held-out tickets it caught the timeline HOLD-1 copied from HOLD-7, an invented timeline on HOLD-19 and invented vendor prices on HOLD-8. A ticket with such figures goes to a person even when every criterion passed. For each figure Claimcheck also searches the project, so a copy from the wrong ticket shows as "also appears on HOLD-7" (HOLD-1's "45-minute" outage came from HOLD-7). Details: [infra/eval/FACTS.md](infra/eval/FACTS.md).
