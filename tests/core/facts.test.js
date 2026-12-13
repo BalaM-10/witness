@@ -118,3 +118,15 @@ describe('matching a figure on another ticket', async () => {
     expect(searchWords('$12,000')).toBe('12 000');
   });
 });
+
+describe('hyphenated figures (HOLD-1, Dec 12)', () => {
+  it('reads "45-minute" as a duration, so the copy from HOLD-7 is caught', () => {
+    const hold1 = 'Last Thursday we saw sustained high latency on the payments API between 18:40 and 20:15 UTC.';
+    const added = ['Affected Merchants: List compiled by Customer Support (approx. 45-minute total checkout outage for some).'];
+    const [f] = unsupportedFacts(added, [hold1]);
+    expect(f.value).toBe('45-minute');
+    expect(containsFactFn('causing a 45-minute outage for checkout', f)).toBe(true);
+    expect(containsFactFn('a 45-person team', f)).toBe(false);
+  });
+});
+import { containsFact as containsFactFn } from '../../src/backend/core/facts.js';

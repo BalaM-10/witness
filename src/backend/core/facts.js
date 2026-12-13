@@ -43,9 +43,9 @@ const PATTERNS = [
   // PAY-123
   { kind: 'ticket', re: /\b([A-Z][A-Z0-9]{1,9}-\d+)\b/g, key: (m) => `k${m[1]}` },
   // three hours, fifteen percent
-  { kind: 'number', re: new RegExp(`\\b(${Object.keys(WORD_NUMBERS).join('|')})\\s+${UNIT}(?![a-z0-9])`, 'gi'), key: (m) => `n${WORD_NUMBERS[m[1].toLowerCase()]}|${family(m[2])}` },
+  { kind: 'number', re: new RegExp(`\\b(${Object.keys(WORD_NUMBERS).join('|')})(?:\\s+|-)${UNIT}(?![a-z0-9])`, 'gi'), key: (m) => `n${WORD_NUMBERS[m[1].toLowerCase()]}|${family(m[2])}` },
   // $12,000 · 2.5M · 45 minutes · 3.2% · 150 developers
-  { kind: 'number', re: new RegExp(`(\\$|€|£)?\\b(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)\\s?${UNIT}?(?![a-z0-9])`, 'gi'), key: numberKey },
+  { kind: 'number', re: new RegExp(`(\\$|€|£)?\\b(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)(?:\\s?-?\\s?${UNIT})?(?![a-z0-9])`, 'gi'), key: numberKey },
 ];
 
 function timeKey(h, mm, ampm, tz) {
