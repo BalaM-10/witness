@@ -5,6 +5,7 @@
  *   receipt:<ISSUE>  the latest receipt for that ticket
  *   tally:<AGENT>    per-agent verified/total counts
  *   baseline:<ISSUE> the ticket before agent work, used when Claimcheck learns of an agent late
+ *   suggest:<ISSUE>  rules a Rovo agent suggested for criteria, and suggestions a person dismissed
  *   verifycalls:<ISSUE> times an agent called "Verify work" on the ticket (last 20)
  *   settings         app settings
  *   meta:accounts    account ids Claimcheck stores, for Atlassian's personal data reporting
@@ -27,6 +28,9 @@ export const store = {
     await kvs.set(`receipt:${receipt.issueKey}`, receipt);
     await publishVerdict(receipt);
   },
+
+  getSuggestions: async (issueKey) => (await kvs.get(`suggest:${issueKey}`)) || {},
+  saveSuggestions: (issueKey, value) => kvs.set(`suggest:${issueKey}`, value),
 
   getVerifyCalls: async (issueKey) => (await kvs.get(`verifycalls:${issueKey}`)) || [],
   async noteVerifyCall(issueKey, call) {

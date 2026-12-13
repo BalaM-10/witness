@@ -31,6 +31,10 @@ vi.mock('@forge/kvs', () => ({
   WhereConditions: { beginsWith: (prefix) => ({ prefix }) },
 }));
 
+vi.mock('@forge/resolver', () => ({
+  default: class { constructor() { this.defs = {}; } define(name, fn) { this.defs[name] = fn; } getDefinitions() { return this.defs; } },
+}));
+
 vi.mock('@forge/api', () => ({
   privacy: { reportPersonalData: async (batch) => (db.closedAccounts || []).filter((id) => batch.some((b) => b.accountId === id)).map((accountId) => ({ accountId, status: 'closed' })) },
 }));
@@ -106,7 +110,7 @@ const { restoreDamage, sendBackToAgent, overrideGate, verifyJob } = await import
 const { runTestAgentFix } = await import('../../src/backend/services/testAgent.js');
 const { validateDone } = await import('../../src/backend/handlers/validator.js');
 const { onAssigned, onCommented, onUpdated } = await import('../../src/backend/handlers/triggers.js');
-const { verifyWork, getReceipt, testAgentSubmitWork } = await import('../../src/backend/handlers/rovoActions.js');
+const { verifyWork, getReceipt, testAgentSubmitWork, suggestRuleAction } = await import('../../src/backend/handlers/rovoActions.js');
 const { contextStatus, privacyReport } = await import('../../src/backend/handlers/platform.js');
 const { store } = await import('../../src/backend/services/store.js');
 const { buildReport } = await import('../../src/backend/core/report.js');
@@ -816,5 +820,68 @@ describe('one-tap answers on "can\'t verify" (Day 3)', () => {
 
     const ruled = after.criteria.find((c) => !c.confirmedBy);
     if (ruled) await expect(confirmCriterion(key, criterionKey(ruled), true, PERSON_ID)).rejects.toThrow(/decided this criterion by rule/);
+  });
+});
+
+const { heading, bulletList, paragraph, docFromBlocks } = await import('../../src/backend/core/adf.js');
+const { handler } = await import('../../src/backend/handlers/resolvers.js');
+
+describe('suggested rules for criteria Claimcheck can\'t check (Day 3)', () => {
+  const call = (name, key, payload = {}) => handler[name]({ payload, context: { accountId: PERSON_ID, extension: { issue: { key } } } });
+  const ticket = async () => {
+    const { jira } = await import('../../src/backend/services/jira.js');
+    const doc = docFromBlocks([paragraph('Compare two vendors.'), heading(3, 'Acceptance criteria'), bulletList([
+      'Clear recommendation with the top two reasons',
+      'Root cause stated in plain language',
+      'Do not mention "Project Falcon"',
+      'Every claim traces back to a comment on this ticket',
+    ])]);
+    return (await jira.createIssue({ summary: 'Vendor comparison', description: doc })).key;
+  };
+
+  it('offers a rule read from the wording, and a person accepts it', async () => {
+    const key = await ticket();
+    let view = (await call('getPanel', key)).data;
+    const rows = view.contract.criteria;
+    const rec = rows.find((c) => /recommendation/.test(c.text));
+    expect(rec.suggestion).toMatchObject({ tag: 'section Recommendation; count 2 in Recommendation', source: 'claimcheck' });
+    expect(rows.find((c) => /Falcon/.test(c.text)).suggestion).toBeNull();
+    expect(rows.find((c) => /traces back/.test(c.text)).suggestion).toBeNull();
+
+    view = (await call('acceptSuggestion', key, { criterionKey: rec.key })).data;
+    expect(db.kv.get(`rules:${key}`)[rec.key]).toMatchObject({ tag: 'section Recommendation; count 2 in Recommendation', by: PERSON_ID, suggestedBy: 'claimcheck' });
+    const after = view.contract.criteria.find((c) => c.key === rec.key);
+    expect(after.suggestion).toBeNull();
+    expect(after.reading).toMatch(/Recommendation/);
+  });
+
+  it('a dismissed suggestion is not offered again', async () => {
+    const key = await ticket();
+    const root = (await call('getPanel', key)).data.contract.criteria.find((c) => /Root cause/.test(c.text));
+    expect(root.suggestion.tag).toBe('section Root cause');
+    const view = (await call('dismissSuggestion', key, { criterionKey: root.key })).data;
+    expect(view.contract.criteria.find((c) => c.key === root.key).suggestion).toBeNull();
+    expect((await call('acceptSuggestion', key, { criterionKey: root.key })).ok).toBe(false);
+  });
+
+  it('a Rovo agent can suggest a rule, but only a valid one, and a person still has to accept it', async () => {
+    const key = await ticket();
+    expect(await suggestRuleAction({ issueKey: key, criterion: 'Root cause stated in plain language', rule: 'judge it' }, {})).toMatch(/not a rule Claimcheck understands/);
+    expect(await suggestRuleAction({ issueKey: key, criterion: 'Something not on the ticket', rule: 'section Root cause' }, {})).toMatch(/couldn't find/);
+    expect(await suggestRuleAction({ issueKey: key, criterion: 'Do not mention "Project Falcon"', rule: 'mentions Falcon' }, {})).toMatch(/already has a rule/);
+    const said = await suggestRuleAction({ issueKey: key, criterion: 'Root cause stated in plain language', rule: 'section Cause; mentions because', reason: 'Teams title it Cause.' }, {});
+    expect(said).toMatch(/A person must accept it/);
+    expect(db.kv.get(`rules:${key}`)).toBeUndefined();
+    const root = (await call('getPanel', key)).data.contract.criteria.find((c) => /Root cause/.test(c.text));
+    expect(root.suggestion).toMatchObject({ tag: 'section Cause; mentions because', source: 'rovo', checks: 'Why: Teams title it Cause.' });
+
+    db.readOnly = new Set([key]);
+    expect(await suggestRuleAction({ issueKey: key, criterion: 'Root cause stated in plain language', rule: 'section Root cause' }, {})).toMatch(/need permission to edit/);
+    expect((await call('acceptAllSuggestions', key)).ok).toBe(false);
+    db.readOnly = null;
+
+    await call('acceptAllSuggestions', key);
+    const rules = db.kv.get(`rules:${key}`);
+    expect(Object.values(rules).map((r) => r.suggestedBy).sort()).toEqual(['claimcheck', 'rovo']);
   });
 });

@@ -16,6 +16,7 @@ For tickets that Claimcheck checks, it stores:
 - **The receipt**: each acceptance criterion with its result (verified, not done, or can't verify), changes flagged as damage, and what the agent said it did.
 - **Atlassian account IDs** of the AI agents whose work is checked, of the person who started an agent session, and of anyone who records an override, along with the override reason they typed.
 - **A track record per agent**: how many of its jobs were verified or not.
+- **Suggested rules** a Rovo agent proposed for a ticket's criteria, and which suggestions were dismissed (no account ID is kept for that).
 - **When an agent asked Claimcheck to verify a ticket**: the time and the agent name it gave, for the last 20 calls per ticket.
 - **The result on the ticket itself**: a Jira issue property named `claimcheck` holding the verdict and counts (for example "not-verified", 2 criteria not done), so people can search for it. It holds no ticket text and no account IDs.
 - **App settings** chosen by a Jira admin.

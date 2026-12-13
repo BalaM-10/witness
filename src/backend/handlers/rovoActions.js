@@ -9,6 +9,10 @@ import { checkWork, getReceiptWithTally, isOpen } from '../services/jobs.js';
 import { store } from '../services/store.js';
 import { runTestAgent } from '../services/testAgent.js';
 import { receiptSummary } from '../core/summary.js';
+import { readContract, applyRuleEdits, criterionKey, tagCheck } from '../core/contract.js';
+import { describeCheck, RULE_HELP } from '../core/describe.js';
+import { wantsSuggestion } from '../core/suggest.js';
+import { loadIssueState } from '../services/issueState.js';
 
 function issueKeyFrom(payload = {}, context = {}) {
   const raw = payload.issueKey || payload.context?.jira?.issueKey || context?.jira?.issueKey;
@@ -69,4 +73,39 @@ export async function testAgentSubmitWork(payload, context) {
   }
   const receipt = await runTestAgent(issueKey);
   return `I finished my work on ${issueKey}. Claimcheck says:\n${receiptSummary(receipt)}`;
+}
+
+/** Finds the criterion a suggestion is for, by its wording (exact, then contained either way). */
+export function matchCriterion(criteria, text) {
+  const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const want = norm(text);
+  if (!want) return null;
+  return criteria.find((c) => norm(c.raw || c.text) === want)
+    || criteria.find((c) => norm(c.raw || c.text).includes(want) || want.includes(norm(c.raw || c.text)))
+    || null;
+}
+
+/**
+ * A Rovo agent suggests a rule for a criterion Claimcheck can't check.
+ * Saved as a suggestion only: it shows in the Claimcheck panel, and nothing
+ * changes until a person accepts it there.
+ */
+export async function suggestRuleAction(payload, context) {
+  const issueKey = issueKeyFrom(payload, context);
+  if (!issueKey) return 'Tell me which ticket, for example "suggest rules for KAN-12".';
+  if (!(await callerCanEdit(issueKey))) return `I can't suggest rules on ${issueKey}: you need permission to edit it.`;
+  const tag = String(payload.rule || '').replace(/^\[?check:\s*/i, '').replace(/\]$/, '').trim().slice(0, 300);
+  const check = tagCheck(tag);
+  if (!tag || check.type === 'unknown' || (check.type === 'all' && check.parts.some((p) => p.type === 'unknown'))) {
+    return `"${tag}" is not a rule Claimcheck understands. Use one of: ${RULE_HELP}. Separate several with ";".`;
+  }
+  const { state } = await loadIssueState(issueKey);
+  const contract = applyRuleEdits(readContract(state.description), await store.getRules(issueKey));
+  const criterion = matchCriterion(contract.criteria, payload.criterion);
+  if (!criterion) return `I couldn't find that criterion on ${issueKey}. Copy its wording from the ticket's acceptance criteria.`;
+  if (!wantsSuggestion(criterion)) return `"${criterion.text}" already has a rule, or is worded so that only a person should decide it. Nothing was suggested.`;
+  const saved = await store.getSuggestions(issueKey);
+  saved[criterionKey(criterion)] = { tag, reason: String(payload.reason || '').slice(0, 300) || null, by: 'rovo', at: new Date().toISOString() };
+  await store.saveSuggestions(issueKey, saved);
+  return `Suggested for "${criterion.text}": ${tag} (${describeCheck(check)}) A person must accept it in the Claimcheck panel before it is used.`;
 }

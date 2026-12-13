@@ -71,6 +71,10 @@ We gave a copy of the same agent Claimcheck's *Verify work* tool and told it to 
 
 So Claimcheck now logs every *Verify work* call. When an agent writes that it verified its work ("Verify work report: …", "Verification results: …") and no call was made on that ticket during its session, the receipt says so: *the agent says it checked its work, but no check ran*. HOLD-14 and HOLD-18 are exactly this case.
 
+### Suggested rules
+
+Criteria Claimcheck can't read get a suggested rule in the panel ("Clear recommendation with the top two reasons" → a Recommendation heading with at least 2 items), read from the wording or proposed by the Claimcheck Rovo agent. A person clicks **Use this rule** or **Dismiss**; nothing changes until they accept. On the 57 held-out criteria, 29 get a suggestion and 10 are left to a person on purpose (negations, judgement). Suggestions check structure, not whether the content is right, and say so. Details: [infra/eval/SUGGEST.md](infra/eval/SUGGEST.md).
+
 ### Search by result
 
 Every ticket Claimcheck checks carries its result as an issue property, indexed for Jira search, so a team can build filters and dashboards on it:
@@ -167,7 +171,7 @@ You can also write the rule into the criterion as a tag, such as `[check: label 
 
 ## Rovo and outside agents
 
-- **Claimcheck** (Rovo agent): ask *"check the work on this ticket"*.
+- **Claimcheck** (Rovo agent): ask *"check the work on this ticket"*, or *"suggest rules for the criteria you can't check"* (suggestions wait for a person to accept them in the panel).
 - **Shortcut Sam** (Rovo agent): the test agent, for trying Claimcheck in chat.
 - **MCP server**: `verify-work` and `get-receipt` are exposed to MCP-compatible tools, so a coding agent can check its own work before it says done. Neither changes the ticket: `verify-work` runs the same checks as the panel and saves no receipt, so calling it twice gives the same answer. Claimcheck only notes the time of the call, so a later "I verified it" can be matched to a check that really ran. Both only answer about tickets the caller can see. A Jira admin turns this on under **admin.atlassian.com → Apps → Sites → your site → Connected apps → Claimcheck**.
 

@@ -249,10 +249,10 @@ export async function checkWork(issueKey, { claimText, agentName } = {}) {
  * "label payments"), or clears it with an empty tag. Recorded with who and when.
  * If an agent's work was already checked, it is checked again under the new rule.
  */
-export async function setCriterionRule(issueKey, key, tag, by) {
+export async function setCriterionRule(issueKey, key, tag, by, { suggestedBy = null } = {}) {
   const rules = await store.getRules(issueKey);
   const clean = String(tag || '').replace(/^\[?check:\s*/i, '').replace(/\]$/, '').trim();
-  if (clean) rules[key] = { tag: clean, by, at: new Date().toISOString() };
+  if (clean) rules[key] = { tag: clean, by, at: new Date().toISOString(), ...(suggestedBy ? { suggestedBy } : {}) };
   else delete rules[key];
   await store.saveRules(issueKey, rules);
 
@@ -272,7 +272,7 @@ export async function setCriterionRule(issueKey, key, tag, by) {
         : { ...c, check: inferCheck(c.raw || c.text), ruleBy: undefined, ruleAt: undefined };
     }),
   };
-  job.history.push({ at: new Date().toISOString(), event: 'rule', by, criterion: key, tag: clean || null });
+  job.history.push({ at: new Date().toISOString(), event: 'rule', by, criterion: key, tag: clean || null, ...(suggestedBy ? { suggestedBy } : {}) });
   await store.saveJob(job);
   if (job.status === 'working') {
     const receipt = await store.getReceipt(issueKey);

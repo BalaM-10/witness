@@ -52,6 +52,7 @@ function useClaimcheck() {
 
 const claimStyle = xcss({ backgroundColor: 'color.background.neutral', padding: 'space.150', borderRadius: 'border.radius' });
 const rowStyle = xcss({ borderBottomWidth: 'border.width', borderBottomStyle: 'solid', borderBottomColor: 'color.border' });
+const suggestStyle = xcss({ backgroundColor: 'color.background.discovery', borderRadius: 'border.radius' });
 
 /** Warns when the criteria are too vague for a green receipt to mean much. */
 function CriteriaQuality({ quality, compact }) {
@@ -96,6 +97,37 @@ function Reading({ item, help, busy, run }) {
   );
 }
 
+/** A suggested rule for a criterion with none: nothing changes until a person accepts it. */
+function Suggestion({ item, busy, run }) {
+  const s = item.suggestion;
+  if (!s) return null;
+  return (
+    <Box padding="space.075" xcss={suggestStyle}>
+      <Stack space="space.050">
+        <Text size="small"><Strong>{s.source === 'rovo' ? 'Rule suggested by the Claimcheck Rovo agent:' : 'Suggested rule, read from the wording:'}</Strong> {s.reading}</Text>
+        {s.checks && <Text size="small" color="color.text.subtle">{s.checks}</Text>}
+        <Text size="small" color="color.text.subtlest">{`Rule text: ${s.tag}`}</Text>
+        <Inline space="space.100">
+          <Button spacing="compact" appearance="primary" isDisabled={!!busy} onClick={() => run('acceptSuggestion', { criterionKey: item.key })}>Use this rule</Button>
+          <Button spacing="compact" appearance="subtle" isDisabled={!!busy} onClick={() => run('dismissSuggestion', { criterionKey: item.key })}>Dismiss</Button>
+        </Inline>
+      </Stack>
+    </Box>
+  );
+}
+
+/** One button to accept every suggestion on the ticket, when there are several. */
+function AcceptAll({ items, busy, run }) {
+  const n = items.filter((c) => c.suggestion).length;
+  if (n < 2) return null;
+  return (
+    <Inline space="space.100" alignBlock="center">
+      <Text size="small" color="color.text.subtle">{`${n} criteria have a suggested rule. Each checks structure only; read them before you accept.`}</Text>
+      <Button spacing="compact" isDisabled={!!busy} onClick={() => run('acceptAllSuggestions', {})}>{`Use all ${n}`}</Button>
+    </Inline>
+  );
+}
+
 /** Yes / No for a criterion the rules couldn't decide, and who answered. */
 function Answer({ item, busy, run }) {
   if (item.confirmedBy) {
@@ -133,6 +165,7 @@ function Criterion({ item, help, busy, run, canAnswer }) {
         {item.admitted && item.result !== 'verified' && <Text size="small" color="color.text.subtle">The agent said it couldn't do this.</Text>}
         {canAnswer && <Answer item={item} busy={busy} run={run} />}
         <Reading item={item} help={help} busy={busy} run={run} />
+        <Suggestion item={item} busy={busy} run={run} />
       </Stack>
     </Box>
   );
@@ -200,6 +233,7 @@ function Receipt({ receipt, gate, confirm, help, busy, run }) {
       {receipt.criteria.length > 0 && (
         <Stack space="space.0">
           <Heading size="xsmall">What is actually on the ticket</Heading>
+          <AcceptAll items={receipt.criteria} busy={busy} run={run} />
           {receipt.criteria.map((c) => <Criterion key={c.id} item={c} help={help} busy={busy} run={run} canAnswer={!receipt.override && receipt.verdict !== 'working'} />)}
         </Stack>
       )}
@@ -330,12 +364,14 @@ function Empty({ contract, quality, help, busy, run }) {
               <Text>{quality?.message}</Text>
             </Inline>
             <Text size="small" color="color.text.subtle">Before an agent starts, check how Claimcheck read each criterion. Change a rule if it is wrong; anything without a rule goes to a person.</Text>
+            <AcceptAll items={contract.criteria} busy={busy} run={run} />
             <Stack space="space.0">
               {contract.criteria.map((c) => (
                 <Box key={c.id} padding="space.100" xcss={rowStyle}>
                   <Stack space="space.050">
                     <Text>{c.text}</Text>
                     <Reading item={c} help={help} busy={busy} run={run} />
+                    <Suggestion item={c} busy={busy} run={run} />
                   </Stack>
                 </Box>
               ))}

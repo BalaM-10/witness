@@ -9,7 +9,8 @@ import { getReceiptWithTally, verifyJob, restoreDamage, sendBackToAgent, overrid
 import { runTestAgent, runTestAgentFix } from '../services/testAgent.js';
 import { createDemoTickets, adminState } from '../services/setup.js';
 import { gateDecision, needsConfirmation, IDENTITY } from '../core/receipt.js';
-import { readContract, applyRuleEdits, criterionKey } from '../core/contract.js';
+import { readContract, applyRuleEdits, criterionKey, tagCheck } from '../core/contract.js';
+import { suggestRule, wantsSuggestion } from '../core/suggest.js';
 import { describeCheck, tagFor, RULE_HELP } from '../core/describe.js';
 import { assessContract } from '../core/quality.js';
 import { loadIssueState } from '../services/issueState.js';
@@ -49,17 +50,43 @@ async function panelView(key, receipt, { unreadable = 0 } = {}) {
   const detection = unreadable > 0
     ? `Jira's record of ${unreadable === 1 ? 'an agent session' : `${unreadable} agent sessions`} on this ticket is in a format Claimcheck can't read. Edits made in those sessions may be credited to the person who started them, so check this ticket by hand.`
     : null;
+  const saved = await store.getSuggestions(key);
+  const read = (c) => withReading(c, saved);
   if (current) {
-    return { receipt: { ...current, criteria: (current.criteria || []).map(withReading) }, gate: gateDecision(current), confirm: needsConfirmation(current), detection, ruleHelp: RULE_HELP };
+    return { receipt: { ...current, criteria: (current.criteria || []).map(read) }, gate: gateDecision(current), confirm: needsConfirmation(current), detection, ruleHelp: RULE_HELP };
   }
-  const { state } = await loadIssueState(key);
-  const contract = applyRuleEdits(readContract(state.description), await store.getRules(key));
-  return { receipt: null, contract: { ...contract, criteria: contract.criteria.map(withReading) }, quality: assessContract(contract), gate: gateDecision(null), detection, ruleHelp: RULE_HELP };
+  const contract = await currentContract(key);
+  return { receipt: null, contract: { ...contract, criteria: contract.criteria.map(read) }, quality: assessContract(contract), gate: gateDecision(null), detection, ruleHelp: RULE_HELP };
 }
 
-/** Adds how Claimcheck read the criterion, the rule as editable text, and its key. */
-function withReading(c) {
-  return { ...c, key: criterionKey(c), reading: describeCheck(c.check), tag: tagFor(c.check) };
+async function currentContract(key) {
+  const { state } = await loadIssueState(key);
+  return applyRuleEdits(readContract(state.description), await store.getRules(key));
+}
+
+/** The criteria as Claimcheck reads them now: from the latest receipt, or from the ticket. */
+async function currentCriteria(key) {
+  const receipt = await store.getReceipt(key);
+  return receipt?.criteria?.length ? receipt.criteria : (await currentContract(key)).criteria;
+}
+
+/** Adds how Claimcheck read the criterion, the rule as editable text, its key, and any suggested rule. */
+function withReading(c, saved = {}) {
+  return { ...c, key: criterionKey(c), reading: describeCheck(c.check), tag: tagFor(c.check), suggestion: suggestionFor(c, saved) };
+}
+
+/**
+ * A rule worth suggesting for a criterion with none: one a Rovo agent proposed,
+ * else one read from the wording. Null once a person dismissed it.
+ */
+function suggestionFor(c, saved = {}) {
+  if (!wantsSuggestion(c)) return null;
+  const entry = saved[criterionKey(c)];
+  if (entry?.dismissed) return null;
+  const s = entry?.tag
+    ? { tag: entry.tag, checks: entry.reason ? `Why: ${entry.reason}` : null, source: 'rovo' }
+    : (() => { const r = suggestRule(c.raw || c.text); return r ? { ...r, source: 'claimcheck' } : null; })();
+  return s ? { ...s, reading: describeCheck(tagCheck(s.tag)) } : null;
 }
 
 resolver.define('getPanel', safe(async (req) => {
@@ -85,6 +112,42 @@ resolver.define('setRule', safe(async (req) => {
   const by = req.context?.accountId || null;
   const receipt = await setCriterionRule(key, ck, String(tag || '').slice(0, 300), by);
   return panelView(key, receipt ? await getReceiptWithTally(key) : null);
+}));
+
+/** A person accepts the suggested rule for one criterion (read again here, never taken from the page). */
+resolver.define('acceptSuggestion', safe(async (req) => {
+  const key = await requireEdit(req);
+  const { criterionKey: ck } = req.payload || {};
+  const saved = await store.getSuggestions(key);
+  const c = (await currentCriteria(key)).find((x) => criterionKey(x) === ck);
+  const s = c && suggestionFor(c, saved);
+  if (!s) throw new Error('There is no suggested rule for this criterion any more.');
+  const receipt = await setCriterionRule(key, ck, s.tag, req.context?.accountId || null, { suggestedBy: s.source });
+  return panelView(key, receipt ? await getReceiptWithTally(key) : null);
+}));
+
+/** A person accepts every suggested rule on the ticket at once. */
+resolver.define('acceptAllSuggestions', safe(async (req) => {
+  const key = await requireEdit(req);
+  const saved = await store.getSuggestions(key);
+  const by = req.context?.accountId || null;
+  let receipt = null;
+  for (const c of await currentCriteria(key)) {
+    const s = suggestionFor(c, saved);
+    if (s) receipt = (await setCriterionRule(key, criterionKey(c), s.tag, by, { suggestedBy: s.source })) || receipt;
+  }
+  return panelView(key, receipt ? await getReceiptWithTally(key) : null);
+}));
+
+/** A person turns down a suggested rule; it isn't offered again for that wording. */
+resolver.define('dismissSuggestion', safe(async (req) => {
+  const key = await requireEdit(req);
+  const { criterionKey: ck } = req.payload || {};
+  if (!ck) throw new Error('No criterion given.');
+  const saved = await store.getSuggestions(key);
+  saved[ck] = { dismissed: true, at: new Date().toISOString() };
+  await store.saveSuggestions(key, saved);
+  return panelView(key);
 }));
 
 resolver.define('confirmCriterion', safe(async (req) => {
