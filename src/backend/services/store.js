@@ -5,10 +5,13 @@
  *   receipt:<ISSUE>  the latest receipt for that ticket
  *   tally:<AGENT>    per-agent verified/total counts
  *   baseline:<ISSUE> the ticket before agent work, used when Claimcheck learns of an agent late
+ *   verifycalls:<ISSUE> times an agent called "Verify work" on the ticket (last 20)
  *   settings         app settings
  *   meta:accounts    account ids Claimcheck stores, for Atlassian's personal data reporting
  */
 import { kvs, WhereConditions } from '@forge/kvs';
+import { jira } from './jira.js';
+import { verdictProperty, PROPERTY_KEY } from '../core/verdictProperty.js';
 
 const DEFAULT_SETTINGS = { autoCorrect: true, maxAttempts: 3, extraAgentIds: [], verifyStatuses: ['Verify', 'In Review'] };
 
@@ -20,7 +23,16 @@ export const store = {
   // Rules a person set for this ticket's criteria: { criterionKey: tag text }.
   getRules: async (issueKey) => (await kvs.get(`rules:${issueKey}`)) || {},
   saveRules: (issueKey, rules) => kvs.set(`rules:${issueKey}`, rules),
-  saveReceipt: (receipt) => kvs.set(`receipt:${receipt.issueKey}`, receipt),
+  async saveReceipt(receipt) {
+    await kvs.set(`receipt:${receipt.issueKey}`, receipt);
+    await publishVerdict(receipt);
+  },
+
+  getVerifyCalls: async (issueKey) => (await kvs.get(`verifycalls:${issueKey}`)) || [],
+  async noteVerifyCall(issueKey, call) {
+    const calls = await store.getVerifyCalls(issueKey);
+    await kvs.set(`verifycalls:${issueKey}`, [...calls, call].slice(-20));
+  },
 
   getTally: async (agentId) => (await kvs.get(`tally:${agentId}`)) || { jobs: 0, verified: 0 },
   saveTally: async (agentId, tally) => {
@@ -93,3 +105,14 @@ export const store = {
   getMeta: (name) => kvs.get(`meta:${name}`),
   saveMeta: (name, value) => kvs.set(`meta:${name}`, value),
 };
+
+/** Keeps the searchable verdict on the ticket in step with the receipt. Never blocks a save. */
+async function publishVerdict(receipt) {
+  const value = verdictProperty(receipt);
+  if (!value || !receipt.issueKey) return;
+  try {
+    await jira.setIssueProperty(receipt.issueKey, PROPERTY_KEY, value);
+  } catch (error) {
+    console.warn(`[witness] could not save the verdict property on ${receipt.issueKey}: ${error.message}`);
+  }
+}

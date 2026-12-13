@@ -10,6 +10,7 @@ import { loadIssueState, snapshotOf, descriptionAuthorsSince, loadDevInfo } from
 import { readContract, needsDevInfo, inferCheck, labelsToRemove, applyRuleEdits, criterionKey } from '../core/contract.js';
 import { evaluateCriteria } from '../core/checks.js';
 import { parseClaim, isCompletionClaim } from '../core/claim.js';
+import { unbackedSelfCheck } from '../core/selfCheck.js';
 import { findDamage, findAdditions } from '../core/damage.js';
 import { addedText, unsupportedFacts, unaskedFieldChanges } from '../core/facts.js';
 import { restoreBlock } from '../core/restore.js';
@@ -114,6 +115,7 @@ async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
   receipt.fingerprint = fingerprintOf(state, job.contract.criteria, { commentIds: receipt.evidenceComments });
   if (receipt.verdict === VERDICT.NO_CONTRACT) receipt.added = findAdditions(job.snapshot, state);
   Object.assign(receipt, factCheck(job, state, ctx));
+  receipt.unbackedSelfCheck = await selfCheckClaim(issueKey, job, state, ctx, foundClaim);
   // Verified criteria with made-up figures in the work still need a person to look.
   if (receipt.verdict === VERDICT.VERIFIED && receipt.unsupported.length) {
     receipt.verdict = VERDICT.NEEDS_REVIEW;
@@ -169,6 +171,18 @@ function factCheck(job, state, ctx) {
     unsupported: unsupportedFacts(added, sources),
     unasked: unaskedFieldChanges(job.snapshot, state, job.contract.criteria),
   };
+}
+
+/** An agent that says it verified its work, with no Verify work call in the session to back it. */
+async function selfCheckClaim(issueKey, job, state, ctx, claimText) {
+  if (job.identity === IDENTITY.AS_PERSON) return null;
+  const since = Date.parse(job.startedAt || 0);
+  const until = ctx.until ? Date.parse(ctx.until) : Infinity;
+  const texts = (state.comments || [])
+    .filter((c) => (!job.agentIds || job.agentIds.includes(c.authorId)) && Date.parse(c.created || 0) >= since && Date.parse(c.created || 0) <= until)
+    .map((c) => ({ text: c.text, at: c.created }));
+  if (claimText) texts.push({ text: claimText, at: job.endedAt || null });
+  return unbackedSelfCheck(texts, await store.getVerifyCalls(issueKey), { since: job.startedAt, until: ctx.until });
 }
 
 /** Checks the agent's claim against the ticket and saves a new receipt. */

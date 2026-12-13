@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  xcss, Box, Button, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text,
+  xcss, Box, Button, Code, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { GateSteps, SettingsForm } from '../shared/Settings.jsx';
@@ -66,6 +66,7 @@ function TicketTable({ tickets }) {
       t.closedUnverified ? 'closed without verification' : null,
       t.unsupported ? `${t.unsupported} figure${t.unsupported > 1 ? 's' : ''} not on the ticket` : null,
       t.unasked ? 'changed fields not asked for' : null,
+      t.fakeCheck ? 'said it checked, no check ran' : null,
     ].filter(Boolean).join(', ');
     return {
       key: t.issueKey,
@@ -195,7 +196,17 @@ function App() {
           <Stat value={t.needsPerson + t.decidedByPerson} label="Needed a person" />
           {t.closedUnverified > 0 && <Stat value={t.closedUnverified} label="Closed without verification" />}
           {t.unsupported > 0 && <Stat value={t.unsupported} label="Added figures not on the ticket" />}
+          {t.fakeCheck > 0 && <Stat value={t.fakeCheck} label="Said it checked, no check ran" />}
         </Inline>
+      )}
+
+      {t.tickets > 0 && (
+        <SectionMessage appearance="information" title="Find these tickets in Jira search">
+          <Text>Each ticket carries its Claimcheck result, so you can filter for it in Jira search (JQL). For example:</Text>
+          <Text size="small"><Code>{'claimcheckVerdict = "not-verified" AND statusCategory = Done'}</Code></Text>
+          <Text size="small"><Code>{'claimcheckFakeCheck = yes OR claimcheckFigures > 0'}</Code></Text>
+          <Text size="small">Other fields: claimcheckNotDone, claimcheckNeedsPerson, claimcheckDamage, claimcheckOutOfDate, claimcheckClosedUnverified, claimcheckCheckedAt. Verdicts: verified, not-verified, needs-person, no-criteria, working, allowed-by-person.</Text>
+        </SectionMessage>
       )}
 
       {report.agents.length > 0 && (

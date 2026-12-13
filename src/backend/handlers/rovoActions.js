@@ -31,6 +31,12 @@ export async function verifyWork(payload, context) {
   const issueKey = issueKeyFrom(payload, context);
   if (!issueKey) return 'Tell me which ticket to check, for example "check my work on KAN-12".';
   if (!(await callerCanSee(issueKey))) return NO_ACCESS(issueKey);
+  // Logged so a later "I verified it" can be matched to a check that really ran.
+  try {
+    await store.noteVerifyCall(issueKey, { at: new Date().toISOString(), agent: String(payload.agentName || '').slice(0, 80) || null });
+  } catch (error) {
+    console.warn(`[witness] could not log the Verify work call on ${issueKey}: ${error.message}`);
+  }
   const receipt = await checkWork(issueKey, { claimText: payload.summary, agentName: payload.agentName });
   return receiptSummary(receipt);
 }

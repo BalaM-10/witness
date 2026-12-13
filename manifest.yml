@@ -70,6 +70,39 @@ modules:
       filter:
         ignoreSelf: true
 
+  jira:entityProperty:
+    - key: claimcheck-verdict-index
+      entityType: issue
+      propertyKey: claimcheck
+      values:
+        - path: verdict
+          type: string
+          searchAlias: claimcheckVerdict
+        - path: notDone
+          type: number
+          searchAlias: claimcheckNotDone
+        - path: needsPerson
+          type: number
+          searchAlias: claimcheckNeedsPerson
+        - path: damage
+          type: number
+          searchAlias: claimcheckDamage
+        - path: outOfDate
+          type: string
+          searchAlias: claimcheckOutOfDate
+        - path: figures
+          type: number
+          searchAlias: claimcheckFigures
+        - path: fakeCheck
+          type: string
+          searchAlias: claimcheckFakeCheck
+        - path: closedUnverified
+          type: string
+          searchAlias: claimcheckClosedUnverified
+        - path: checkedAt
+          type: date
+          searchAlias: claimcheckCheckedAt
+
   jira:workflowValidator:
     - key: witness-done-gate
       name: Claimcheck verified work gate
@@ -85,10 +118,9 @@ modules:
       function: action-verify-work
       actionVerb: GET
       description: >
-        Checks the work done on a Jira ticket against its acceptance criteria and
-        returns what is verified, not done, or damaged. Read-only: it changes
-        nothing on the ticket or in Claimcheck. Call this before reporting that a
-        ticket is done.
+        Checks the work on a Jira ticket against its acceptance criteria and
+        returns what is verified, not done, or damaged. Changes nothing on the
+        ticket. Call this before reporting that a ticket is done.
       inputs:
         issueKey:
           title: Ticket key

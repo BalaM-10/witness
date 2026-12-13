@@ -76,6 +76,7 @@ vi.mock('../../src/backend/services/jira.js', () => {
       userCanEdit: async (key) => !db.readOnly?.has(key),
       userCanView: async (key) => !db.hidden?.has(key),
       userIsAdmin: async () => true,
+      setIssueProperty: async (key, propertyKey, value) => { db.props.set(`${key}/${propertyKey}`, value); },
     },
   };
 });
@@ -120,6 +121,7 @@ beforeEach(() => {
   db.failReads = false;
   db.hidden = null;
   db.readOnly = null;
+  db.props = new Map();
   db.closedAccounts = null;
 });
 
@@ -361,7 +363,9 @@ describe('Rovo "check my work"', () => {
     expect(text).toMatch(/Do not report this ticket as done/);
     expect(text).toMatch(/changed nothing/);
     expect(await verifyWork({ issueKey: key }, {})).toBe(text);
-    expect([...db.kv.keys()]).toEqual([...before.keys()]);
+    // Only the call itself is noted, so a later "I verified it" can be matched to it.
+    expect([...db.kv.keys()].filter((k) => !k.startsWith('verifycalls:'))).toEqual([...before.keys()]);
+    expect(db.kv.get(`verifycalls:${key}`)).toHaveLength(2);
     expect(db.kv.get(`job:${key}`)).toBeUndefined();
     expect(demoTickets()).toHaveLength(3);
   });
@@ -457,6 +461,36 @@ describe('agent sessions that end without an edit event (found in the pilot runs
     const again = [];
     expect(await checkEndedSessions(first.key, { onFailed: async (k) => again.push(k) })).toEqual([]);
     expect(again).toEqual([]);
+  });
+
+  it('flags an agent that says it verified its work when no Verify work call ran (HOLD-14)', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    marker(issue, 'STARTED', 's1', Date.now() - 20000);
+    db.actor = PERSON_ID;
+    const { addComment } = (await import('../../src/backend/services/jira.js')).jira;
+    await addComment(first.key, { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Verify work report: All acceptance criteria have been successfully met.' }] }] });
+    db.actor = APP_ID;
+    marker(issue, 'COMPLETED', 's1', Date.now() + 1000);
+    const [receipt] = await checkEndedSessions(first.key);
+    expect(receipt.unbackedSelfCheck.quote).toMatch(/Verify work report/);
+    expect(buildReport([receipt]).totals.fakeCheck).toBe(1);
+    expect(db.props.get(`${first.key}/claimcheck`)).toMatchObject({ verdict: 'not-verified', fakeCheck: 'yes' });
+  });
+
+  it('does not flag it when the agent really called Verify work in the session', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    marker(issue, 'STARTED', 's1', Date.now() - 20000);
+    await verifyWork({ issueKey: first.key, agentName: 'Ticket Finisher' }, {});
+    db.actor = PERSON_ID;
+    const { addComment } = (await import('../../src/backend/services/jira.js')).jira;
+    await addComment(first.key, { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Verify work report: 2 criteria not done.' }] }] });
+    db.actor = APP_ID;
+    marker(issue, 'COMPLETED', 's1', Date.now() + 1000);
+    const [receipt] = await checkEndedSessions(first.key);
+    expect(receipt.unbackedSelfCheck).toBeNull();
+    expect(db.props.get(`${first.key}/claimcheck`).fakeCheck).toBe('no');
   });
 
   it('only checks the latest session, and waits while one is still running', async () => {

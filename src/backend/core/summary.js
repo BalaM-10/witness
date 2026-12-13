@@ -21,6 +21,9 @@ export function receiptSummary(receipt) {
   for (const d of receipt.damage.filter((x) => x.byAgent)) {
     lines.push(`${d.restored ? 'Restored' : '⚠ Damage'}: ${describeDamage(d)}`);
   }
+  if (receipt.unbackedSelfCheck) {
+    lines.push(`⚠ The agent said it checked its work ("${receipt.unbackedSelfCheck.quote}"), but no Verify work call was made while it worked.`);
+  }
   if (receipt.override) {
     lines.push(receipt.override.kind === 'confirmed'
       ? `Confirmed by a person: ${receipt.override.reason}`

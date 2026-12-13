@@ -69,6 +69,19 @@ Claimcheck lists specifics the agent added (times, dates, ticket keys, amounts, 
 
 We gave a copy of the same agent Claimcheck's *Verify work* tool and told it to use it before finishing, then ran it on fresh copies of the 12 held-out tickets. Rovo's own debug log shows it called the tool in **0 of 12** sessions (8 of them finished; 4 stopped to wait for a person); in 2 it told the person the work had been verified anyway, and in 1 it moved its own ticket to Done. Asked directly in chat, the same agent calls the tool and gets the real receipt, so the tool works; the agent just didn't use it. A self-check is up to the agent. Claimcheck's check and the Done gate don't depend on it. Details: [infra/eval/SELFCHECK.md](infra/eval/SELFCHECK.md).
 
+So Claimcheck now logs every *Verify work* call. When an agent writes that it verified its work ("Verify work report: …", "Verification results: …") and no call was made on that ticket during its session, the receipt says so: *the agent says it checked its work, but no check ran*. HOLD-14 and HOLD-18 are exactly this case.
+
+### Search by result
+
+Every ticket Claimcheck checks carries its result as an issue property, indexed for Jira search, so a team can build filters and dashboards on it:
+
+```
+claimcheckVerdict = "not-verified" AND statusCategory = Done
+claimcheckFakeCheck = yes OR claimcheckFigures > 0
+```
+
+Fields: `claimcheckVerdict` (verified, not-verified, needs-person, no-criteria, working, allowed-by-person), `claimcheckNotDone`, `claimcheckNeedsPerson`, `claimcheckDamage`, `claimcheckOutOfDate`, `claimcheckFigures`, `claimcheckFakeCheck`, `claimcheckClosedUnverified`, `claimcheckCheckedAt`. Only counts and short codes are stored there, no ticket text.
+
 ## Try it in two minutes
 
 1. Install the app (see below), then open any project and choose **Claimcheck** in the project's navigation.
@@ -156,7 +169,7 @@ You can also write the rule into the criterion as a tag, such as `[check: label 
 
 - **Claimcheck** (Rovo agent): ask *"check the work on this ticket"*.
 - **Shortcut Sam** (Rovo agent): the test agent, for trying Claimcheck in chat.
-- **MCP server**: `verify-work` and `get-receipt` are exposed to MCP-compatible tools, so a coding agent can check its own work before it says done. Both are read-only: `verify-work` runs the same checks as the panel but saves nothing, so calling it twice gives the same answer. Both only answer about tickets the caller can see. A Jira admin turns this on under **admin.atlassian.com → Apps → Sites → your site → Connected apps → Claimcheck**.
+- **MCP server**: `verify-work` and `get-receipt` are exposed to MCP-compatible tools, so a coding agent can check its own work before it says done. Neither changes the ticket: `verify-work` runs the same checks as the panel and saves no receipt, so calling it twice gives the same answer. Claimcheck only notes the time of the call, so a later "I verified it" can be matched to a check that really ran. Both only answer about tickets the caller can see. A Jira admin turns this on under **admin.atlassian.com → Apps → Sites → your site → Connected apps → Claimcheck**.
 
 ## Data
 

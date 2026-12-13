@@ -54,6 +54,12 @@ export const jira = {
     return (result?.issues || []).length > 0;
   },
 
+  /** Saves Claimcheck's verdict on the ticket as an issue property, for JQL search. */
+  setIssueProperty: (key, propertyKey, value) => call(asApp(), route`/rest/api/3/issue/${key}/properties/${propertyKey}`, {
+    method: 'PUT',
+    body: JSON.stringify(value),
+  }),
+
   getUser: (accountId) => call(asApp(), route`/rest/api/3/user?accountId=${accountId}`),
 
   getAppAccount: () => call(asApp(), route`/rest/api/3/myself`),

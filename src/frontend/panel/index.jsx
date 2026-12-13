@@ -211,6 +211,13 @@ function Receipt({ receipt, gate, confirm, help, busy, run }) {
         </Stack>
       )}
 
+      {receipt.unbackedSelfCheck && (
+        <SectionMessage appearance="error" title="The agent says it checked its work, but no check ran">
+          <Text>{`It wrote: "${receipt.unbackedSelfCheck.quote}"`}</Text>
+          <Text size="small">Claimcheck logs every call to its Verify work tool. None was made on this ticket while the agent was working, so that statement isn't backed by a check.</Text>
+        </SectionMessage>
+      )}
+
       {receipt.unsupported?.length > 0 && (
         <SectionMessage appearance="warning" title="Figures that appear nowhere on the ticket">
           <Text>The agent added these specifics, but nothing on the ticket (its description before the agent, people's comments, attachment names, links) contains them. Check where they came from.</Text>
