@@ -58,11 +58,13 @@ export function buildReceipt({ job, results, damage, claim, checkedAt }) {
  * while the evidence is the same as when the person answered: if the ticket
  * changed, the criterion goes back to the person.
  */
-export function applyConfirmations(results, confirmations = {}, keyOf) {
+export function applyConfirmations(results, confirmations = {}, keyOf, basis = null) {
   return results.map((r) => {
     if (r.result !== RESULT.CANT_VERIFY) return r;
     const answer = confirmations[keyOf(r)];
     if (!answer || answer.evidence !== hashText(r.evidence)) return r;
+    // The answer covers the ticket as the person saw it; any edit since sends it back to them.
+    if (!answer.basis || answer.basis !== basis) return r;
     return {
       ...r,
       result: answer.ok ? RESULT.VERIFIED : RESULT.NOT_DONE,
@@ -72,6 +74,18 @@ export function applyConfirmations(results, confirmations = {}, keyOf) {
       confirmedOk: answer.ok,
     };
   });
+}
+
+/** What a person saw when they answered: the description, labels, fields, files and links. */
+export function basisOf(state) {
+  if (!state) return null;
+  return hashText([
+    state.descriptionText || '',
+    [...(state.labels || [])].map((l) => String(l).toLowerCase()).sort().join(','),
+    JSON.stringify(Object.keys(state.fields || {}).sort().map((k) => [k, state.fields[k]])),
+    (state.attachments || []).map((a) => `${a.id}:${a.filename}`).sort().join(','),
+    [...(state.links || [])].sort().join(','),
+  ].join('|'));
 }
 
 export function verdictFor(counts) {
@@ -98,10 +112,20 @@ export function verdictFor(counts) {
  */
 export function gateDecision(receipt, live = {}) {
   const open = 'Open the Claimcheck panel on this ticket';
+  // Fails closed when Claimcheck can't see whether an agent worked here.
+  if (live.unreadable && !receipt?.override) {
+    return { allow: false, message: `Claimcheck: Jira's record of agent sessions on this ticket can't be read, so Claimcheck can't tell whether an AI agent worked on it. ${open}, press "Check this ticket now", and record a decision to allow Done.` };
+  }
+  if (live.incomplete && !receipt) {
+    return { allow: false, message: `Claimcheck: this ticket's history is too long to read in full, so Claimcheck can't rule out AI agent work. ${open}, press "Check this ticket now", and record a decision to allow Done.` };
+  }
   if (!receipt) {
     if (live.agentRunning) return { allow: false, message: `Claimcheck: an AI agent is still working on this ticket. Wait for it to finish, then open the Claimcheck panel on this ticket.` };
     if (live.agentSeen) return { allow: false, message: `Claimcheck: an AI agent worked on this ticket and its work has not been checked yet. ${open}; it checks the work when it opens.` };
     return { allow: true, message: null };
+  }
+  if (live.changedAfterOverride?.length) {
+    return { allow: false, message: `Claimcheck: the ${live.changedAfterOverride.join(', ')} changed after a person allowed Done. ${open} and check it again.` };
   }
   if (live.newSession) {
     return live.newSession.running
@@ -178,9 +202,21 @@ export function hashText(value) {
  * the receipt. Status is only remembered when a criterion checks it, so
  * moving the ticket along the board does not undo a "Verified".
  */
-export function fingerprintOf(state, criteria = []) {
+export function fingerprintOf(state, criteria = [], { commentIds = [] } = {}) {
   const sorted = (xs) => [...(xs || [])].map(String).sort();
-  const watchesStatus = criteria.some((c) => c.check?.type === 'status' || (c.check?.parts || []).some((p) => p.type === 'status'));
+  const uses = (types) => criteria.some((c) => types.includes(c.check?.type) || (c.check?.parts || []).some((p) => types.includes(p.type)));
+  const watchesStatus = uses(['status']);
+  // Comments a criterion rested on: deleting or editing one counts as a change.
+  const comments = commentIds.length
+    ? hashText(commentIds.map((id) => {
+      const c = (state.comments || []).find((x) => String(x.id) === String(id));
+      return `${id}:${c ? c.text : 'deleted'}`;
+    }).join('|'))
+    : null;
+  // Pull requests and builds: a reopened PR or a failing build counts as a change.
+  const dev = uses(['pr_merged', 'build_passing'])
+    ? hashText(JSON.stringify(state.dev || 'unavailable'))
+    : null;
   return {
     description: hashText(state.descriptionText),
     labels: hashText(sorted(state.labels).join('|')),
@@ -189,6 +225,8 @@ export function fingerprintOf(state, criteria = []) {
     links: hashText(sorted(state.links).join('|')),
     status: watchesStatus ? (state.status || null) : null,
     fields: fieldsHash(state, criteria),
+    comments,
+    dev,
   };
 }
 

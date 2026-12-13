@@ -21,7 +21,7 @@ export async function sessionsOf(issueKey) {
 /** Sessions plus how many session entries could not be read. Throws if Jira can't be read. */
 export async function readSessions(issueKey) {
   const entries = await jira.getRecentChangelog(issueKey);
-  return { sessions: sessionsFromChangelog(entries), unreadable: unreadableSessionMarkers(entries) };
+  return { sessions: sessionsFromChangelog(entries), unreadable: unreadableSessionMarkers(entries), incomplete: Boolean(entries.incomplete) };
 }
 
 /** The job for a session: the same job, the same agent resuming, or a new job from the baseline. */

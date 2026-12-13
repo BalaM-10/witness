@@ -6,14 +6,14 @@
  */
 import { jira } from './jira.js';
 import { store } from './store.js';
-import { loadIssueState, snapshotOf, descriptionAuthorsSince } from './issueState.js';
+import { loadIssueState, snapshotOf, descriptionAuthorsSince, loadDevInfo } from './issueState.js';
 import { readContract, needsDevInfo, inferCheck, labelsToRemove, applyRuleEdits, criterionKey } from '../core/contract.js';
 import { evaluateCriteria } from '../core/checks.js';
 import { parseClaim, isCompletionClaim } from '../core/claim.js';
 import { findDamage, findAdditions } from '../core/damage.js';
 import { addedText, unsupportedFacts, unaskedFieldChanges } from '../core/facts.js';
 import { restoreBlock } from '../core/restore.js';
-import { buildReceipt, updateTally, tallyLine, IDENTITY, VERDICT, fingerprintOf, needsConfirmation, applyConfirmations, hashText } from '../core/receipt.js';
+import { buildReceipt, updateTally, tallyLine, IDENTITY, VERDICT, fingerprintOf, needsConfirmation, applyConfirmations, hashText, basisOf } from '../core/receipt.js';
 import { correctionDoc, buildCorrection } from '../core/correction.js';
 import { assessContract } from '../core/quality.js';
 import { paragraph, mention, text, docFromBlocks } from '../core/adf.js';
@@ -34,6 +34,9 @@ export async function startJob(issueKey, agent, { identity, note, baseline, star
   const { state } = await loadIssueState(issueKey);
   const previous = await store.getJob(issueKey);
   const snapshot = baseline || snapshotOf(state);
+  const contract = applyRuleEdits(readContract(snapshot.description || state.description), await store.getRules(issueKey));
+  // PR and build criteria: record what was already merged or passing before the agent started.
+  if (needsDevInfo(contract) && snapshot.dev === undefined) snapshot.dev = await loadDevInfo(issueKey).catch(() => null);
   const job = {
     issueKey,
     jobId: `${issueKey}-${Date.now()}`,
@@ -43,7 +46,7 @@ export async function startJob(issueKey, agent, { identity, note, baseline, star
     note: note || null,
     startedAt: startedAt || new Date().toISOString(),
     snapshot,
-    contract: applyRuleEdits(readContract(snapshot.description || state.description), await store.getRules(issueKey)),
+    contract,
     attempt: 1,
     status: 'working',
     restoredLog: [],
@@ -92,7 +95,7 @@ async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
   const { state } = await loadIssueState(issueKey, { dev: needsDevInfo(job.contract) });
   const ctx = { agentIds: job.agentIds, since: job.startedAt, until: commentWindowEnd(job) };
 
-  const results = applyConfirmations(evaluateCriteria(job.contract.criteria, job.snapshot, state, ctx), job.confirmations, criterionKey);
+  const results = applyConfirmations(evaluateCriteria(job.contract.criteria, job.snapshot, state, ctx), job.confirmations, criterionKey, basisOf(state));
   const descriptionAuthors = await descriptionAuthorsSince(issueKey, job.startedAt);
   const asked = labelsToRemove(job.contract.criteria);
   const open = findDamage(job.snapshot, state, { descriptionAuthors, agentIds: job.agentIds })
@@ -107,7 +110,8 @@ async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
 
   const receipt = buildReceipt({ job, results, damage, claim, checkedAt: new Date().toISOString() });
   // Lets the Done gate see an edit made after this check, even before Jira's event arrives.
-  receipt.fingerprint = fingerprintOf(state, job.contract.criteria);
+  receipt.evidenceComments = evidenceCommentIds(state, ctx, job.contract.criteria);
+  receipt.fingerprint = fingerprintOf(state, job.contract.criteria, { commentIds: receipt.evidenceComments });
   if (receipt.verdict === VERDICT.NO_CONTRACT) receipt.added = findAdditions(job.snapshot, state);
   Object.assign(receipt, factCheck(job, state, ctx));
   // Verified criteria with made-up figures in the work still need a person to look.
@@ -127,6 +131,21 @@ function commentWindowEnd(job) {
   if (job.identity !== IDENTITY.AGENT_SESSION || !job.endedAt) return undefined;
   return new Date(Date.parse(job.endedAt) + 2 * 60 * 1000).toISOString();
 }
+
+/** Ids of the agent comments that criteria can rest on, so deleting or editing one is noticed. */
+function evidenceCommentIds(state, ctx, criteria) {
+  if (!usesComments(criteria)) return [];
+  const since = ctx.since ? Date.parse(ctx.since) : 0;
+  const until = ctx.until ? Date.parse(ctx.until) : Infinity;
+  return (state.comments || [])
+    .filter((c) => (!ctx.agentIds || ctx.agentIds.includes(c.authorId)) && Date.parse(c.created || 0) >= since && Date.parse(c.created || 0) <= until)
+    .map((c) => String(c.id));
+}
+
+const usesComments = (criteria) => (criteria || []).some(function walk(c) {
+  const check = c.check || c;
+  return ['comment', 'mentions', 'not_mentions'].includes(check?.type) || (check?.type === 'all' && (check.parts || []).some((p) => walk({ check: p })));
+});
 
 /** Figures the agent added that nothing on the ticket backs, and fields it changed that no criterion asked for. */
 function factCheck(job, state, ctx) {
@@ -261,8 +280,9 @@ export async function confirmCriterion(issueKey, key, ok, by, note) {
   if (row.result !== 'cant_verify' && !row.confirmedBy) throw new Error('Claimcheck already decided this criterion by rule.');
   const evidence = row.confirmedBy ? job.confirmations?.[key]?.evidence : hashText(row.evidence);
   job.confirmations = { ...(job.confirmations || {}) };
+  const { state } = await loadIssueState(issueKey);
   if (ok === null) delete job.confirmations[key];
-  else job.confirmations[key] = { ok: Boolean(ok), by, at: new Date().toISOString(), evidence, note: note ? String(note).slice(0, 300) : null };
+  else job.confirmations[key] = { ok: Boolean(ok), by, at: new Date().toISOString(), evidence, basis: basisOf(state), note: note ? String(note).slice(0, 300) : null };
   job.history.push({ at: new Date().toISOString(), event: ok === null ? 'unconfirmed' : 'confirmed', by, criterion: key, ok });
   await store.saveJob(job);
   return verifyJob(issueKey, { source: 'confirm' });
@@ -338,7 +358,10 @@ export async function overrideGate(issueKey, reason, actor) {
   const receipt = await store.getReceipt(issueKey);
   if (!job || !receipt) throw new Error('No receipt to override.');
   const kind = needsConfirmation(receipt) ? 'confirmed' : 'accepted';
-  const override = { by: actor, reason: reason.slice(0, 500), at: new Date().toISOString(), kind };
+  const { state } = await loadIssueState(issueKey, { dev: needsDevInfo(job.contract) });
+  // What the person accepted: a later edit means they accepted something else.
+  const fingerprint = fingerprintOf(state, receipt.criteria || [], { commentIds: receipt.evidenceComments || [] });
+  const override = { by: actor, reason: reason.slice(0, 500), at: new Date().toISOString(), kind, fingerprint };
   job.override = override;
   await store.noteAccount(actor);
   job.history.push({ at: override.at, event: 'override', by: actor });

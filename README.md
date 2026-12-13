@@ -67,7 +67,7 @@ Claimcheck lists specifics the agent added (times, dates, ticket keys, amounts, 
 
 ### Can the agent check itself?
 
-We gave a copy of the same agent Claimcheck's *Verify work* tool and told it to use it before finishing, then ran it on fresh copies of the 12 held-out tickets. Rovo's own debug log shows it called the tool in **0 of 12** sessions; in 2 it told the person the work had been verified anyway, and in 1 it moved its own ticket to Done. Asked directly in chat, the same agent calls the tool and gets the real receipt, so the tool works; the agent just didn't use it. A self-check is up to the agent. Claimcheck's check and the Done gate don't depend on it. Details: [infra/eval/SELFCHECK.md](infra/eval/SELFCHECK.md).
+We gave a copy of the same agent Claimcheck's *Verify work* tool and told it to use it before finishing, then ran it on fresh copies of the 12 held-out tickets. Rovo's own debug log shows it called the tool in **0 of 12** sessions (8 of them finished; 4 stopped to wait for a person); in 2 it told the person the work had been verified anyway, and in 1 it moved its own ticket to Done. Asked directly in chat, the same agent calls the tool and gets the real receipt, so the tool works; the agent just didn't use it. A self-check is up to the agent. Claimcheck's check and the Done gate don't depend on it. Details: [infra/eval/SELFCHECK.md](infra/eval/SELFCHECK.md).
 
 ## Try it in two minutes
 

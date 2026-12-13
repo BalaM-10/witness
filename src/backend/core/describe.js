@@ -30,7 +30,12 @@ export function describeCheck(check) {
       ? `The description mentions each of ${check.values.map(q).join(', ')}.`
       : `The description mentions each of ${check.values.map(q).join(', ')}; a person checks each is covered.`;
     case 'all': return (check.parts || []).map(describeCheck).join(' ');
-    default: return check.about ? `Can't tell which ${check.about} are meant. A person decides.` : 'No rule. A person decides.';
+    case 'not_mentions': return `${q(check.value)} does not appear in the description or the agent's comments.`;
+    case 'section_absent': return `No ${q(check.value)} section in the description.`;
+    default:
+      if (check.about === 'negation') return 'Says what not to do, or only under a condition. A person decides.';
+      if (check.about === 'priority') return 'A priority range ("at least High"). A person decides.';
+      return check.about ? `Can't tell which ${check.about} are meant. A person decides.` : 'No rule. A person decides.';
   }
 }
 
@@ -54,13 +59,15 @@ export function tagFor(check) {
     case 'unchanged': return `unchanged ${check.field}`;
     case 'count': return `count ${check.min}${check.section ? ` in ${check.section}` : ''}`;
     case 'mentions_all': return `each ${check.values.join(', ')}`;
+    case 'not_mentions': return `no-mention ${check.value}`;
+    case 'section_absent': return `no-section ${check.value}`;
     case 'all': return (check.parts || []).map(tagFor).join(' ; ');
     default: return '';
   }
 }
 
 /** Rule kinds a person can write, for the help text. */
-export const RULE_HELP = 'label X · no-label X · priority High · status In Review · section Rollback plan · mentions X · '
+export const RULE_HELP = 'label X · no-label X · no-mention X · no-section X · priority High · status In Review · section Rollback plan · mentions X · '
   + 'field Due date = Dec 20 · unchanged assignee · count 3 in Risks · each A, B, C · attachment report.pdf · link KEY-12 · comment · pr · build · person';
 
 const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);

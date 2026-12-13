@@ -54,7 +54,7 @@ export async function checkClosedWithoutVerification(issueKey, liveGateInput) {
   if (receipt) await store.saveReceipt({ ...receipt, closedUnverified: { at, reason } });
   await store.saveMeta(`gate-missing:${projectOf(issueKey)}`, { at, issueKey });
   await jira.addComment(issueKey, docFromBlocks([
-    paragraph(text(`Closed without verification: ${reason} The Claimcheck Done gate is not on for this ticket's workflow, so nothing stopped the move. To turn it on, open the workflow, select the transition into Done, choose Add rule, pick "Claimcheck verified work gate", and save.`)),
+    paragraph(text(`Closed without verification: ${reason} Nothing stopped the move, so the Claimcheck Done gate is probably not on for this ticket's workflow. To turn it on, open the workflow, select the transition into Done, choose Add rule, pick "Claimcheck verified work gate", and save.`)),
   ])).catch((e) => log(`${issueKey}: note skipped: ${e.message}`));
   log(`${issueKey}: reached Done without verification`);
   return { at, reason };

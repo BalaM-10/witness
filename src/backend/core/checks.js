@@ -32,6 +32,8 @@ function evaluate(check, before, after, ctx) {
   switch (check?.type) {
     case 'label': return labelCheck(check.value, before, after);
     case 'label_absent': return labelAbsentCheck(check.value, before, after);
+    case 'not_mentions': return notMentionsCheck(check.value, before, after, ctx);
+    case 'section_absent': return sectionAbsentCheck(check.value, after);
     case 'field': return fieldCheck(check.field, check.value, before, after);
     case 'unchanged': return unchangedCheck(check.field, before, after);
     case 'count': return itemCountCheck(check, before, after);
@@ -45,7 +47,7 @@ function evaluate(check, before, after, ctx) {
     case 'comment': return commentCheck(check.value, after, ctx, check.needsPerson);
     case 'issue_link': return issueLinkCheck(check.value, before, after);
     case 'all': return allCheck(check.parts, before, after, ctx);
-    case 'pr_merged': return prCheck(after.dev);
+    case 'pr_merged': return prCheck(after.dev, before.dev);
     case 'build_passing': return buildCheck(after.dev);
     default:
       return {
@@ -139,11 +141,38 @@ function itemCountCheck(check, before, after) {
 /** "Covers each of Jest, Vitest and Mocha": every name must appear outside the criteria. */
 function mentionsAllCheck(check, after) {
   const body = norm(after.bodyText ?? after.descriptionText);
-  const missing = check.values.filter((v) => !body.includes(norm(v)));
+  const missing = check.values.filter((v) => !hasPhrase(body, v));
   if (missing.length) return { result: RESULT.NOT_DONE, evidence: `The description doesn't mention ${missing.map((m) => `"${m}"`).join(', ')}.` };
   const all = check.values.map((v) => `"${v}"`).join(', ');
   if (check.tagged) return { result: RESULT.VERIFIED, evidence: `The description mentions ${all}.` };
   return { result: RESULT.CANT_VERIFY, evidence: `The description mentions ${all}. A person should check each is covered as asked.`, partial: true };
+}
+
+/** True when the phrase appears as whole words: "risk" is not found in "brisk". */
+export function hasPhrase(text, phrase) {
+  const t = norm(phrase);
+  if (!t) return false;
+  const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const start = /^\w/.test(t) ? '(?<![\\w])' : '';
+  const end = /\w$/.test(t) ? '(?![\\w])' : '';
+  return new RegExp(`${start}${esc}${end}`).test(norm(text));
+}
+
+function notMentionsCheck(phrase, before, after, ctx) {
+  const body = after.bodyText ?? after.descriptionText;
+  const inBody = hasPhrase(body, phrase);
+  const inComment = workComments(after, ctx).find((c) => hasPhrase(c.text, phrase));
+  if (!inBody && !inComment) return { result: RESULT.VERIFIED, evidence: `"${phrase}" does not appear in the description or the agent's comments.` };
+  const where = inBody ? 'the description' : 'an agent comment';
+  const was = inBody && hasPhrase(before.bodyText ?? '', phrase) ? ' (it was there before the agent started)' : '';
+  return { result: RESULT.NOT_DONE, evidence: `"${phrase}" appears in ${where}${was}.` };
+}
+
+function sectionAbsentCheck(title, after) {
+  const t = norm(title);
+  const found = (after.headings || []).find((h) => norm(h) === t || hasPhrase(h, title));
+  if (!found) return { result: RESULT.VERIFIED, evidence: `No "${title}" section in the description.` };
+  return { result: RESULT.NOT_DONE, evidence: `Section "${found}" is still in the description.` };
 }
 
 function headingMatches(heading, target) {
@@ -172,9 +201,27 @@ const DEFERRAL = /\b(will|to) be (documented|added|provided|updated|written|comp
 export function emptySectionReason(text) {
   const value = (text || '').replace(/\s+/g, ' ').trim();
   if (!value) return 'is empty';
-  if (value.length <= 160 && PLACEHOLDER.test(value)) return `holds only a placeholder: "${value.slice(0, 80)}"`;
-  if (value.length <= 200 && DEFERRAL.test(value)) return `only says it will be filled in later: "${value.slice(0, 80)}"`;
-  return null;
+  // Judge each sentence, so padding can't hide a placeholder.
+  const sentences = value.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const kindOf = (x) => (PLACEHOLDER.test(x) ? 'placeholder' : DEFERRAL.test(x) ? 'deferral' : saysNotDone(x) ? 'not_done' : null);
+  const flagged = sentences.filter(kindOf);
+  if (!flagged.length) return null;
+  const rest = sentences.filter((x) => !kindOf(x)).join(' ');
+  if (rest.length >= 80) return null;
+  const first = flagged[0];
+  const quote = `"${first.slice(0, 80)}"`;
+  switch (kindOf(first)) {
+    case 'placeholder': return `holds only a placeholder: ${quote}`;
+    case 'deferral': return `only says it will be filled in later: ${quote}`;
+    default: return `says the work wasn't done: ${quote}`;
+  }
+}
+
+/** A section with real text that also says part of it was put off or couldn't be done: a person decides. */
+export function mixedSectionNote(text) {
+  const value = (text || '').replace(/\s+/g, ' ').trim();
+  const hit = value.split(/(?<=[.!?])\s+/).find((x) => PLACEHOLDER.test(x) || DEFERRAL.test(x) || saysNotDone(x));
+  return hit ? `Part of it is put off or not done: "${hit.slice(0, 100)}"` : null;
 }
 
 function sectionCheck(title, before, after) {
@@ -189,6 +236,8 @@ function sectionCheck(title, before, after) {
   if (section) {
     const reason = emptySectionReason(section.text);
     if (reason) return { result: RESULT.NOT_DONE, evidence: `Section "${found}" ${reason}.` };
+    const mixed = mixedSectionNote(section.text);
+    if (mixed) return { result: RESULT.CANT_VERIFY, evidence: `Section "${found}" has text. ${mixed}. A person should check.` };
   }
   const was = find(before) ? 'was already present' : 'added to the description';
   const preview = section?.text ? `: "${section.text.slice(0, 90)}${section.text.length > 90 ? '…' : ''}"` : '.';
@@ -198,12 +247,12 @@ function sectionCheck(title, before, after) {
 function mentionsCheck(phrase, before, after, ctx) {
   const target = norm(phrase);
   const body = after.bodyText ?? after.descriptionText;
-  if (norm(body).includes(target)) {
-    const was = norm(before.bodyText ?? '').includes(target);
+  if (hasPhrase(body, phrase)) {
+    const was = hasPhrase(before.bodyText ?? '', phrase);
     return { result: RESULT.VERIFIED, evidence: was ? `The description already mentioned "${phrase}".` : `The description now mentions "${phrase}".` };
   }
   // A "done" message that repeats the criterion is a claim, not the work.
-  const comments = workComments(after, ctx).filter((c) => norm(c.text).includes(target));
+  const comments = workComments(after, ctx).filter((c) => hasPhrase(c.text, phrase));
   const comment = comments.find((c) => !saysNotDone(c.text));
   if (comment && !ctx.agentIds) {
     return { result: RESULT.CANT_VERIFY, evidence: `A comment mentions "${phrase}", but Claimcheck can't tell who wrote it: "${clip(comment.text)}". A person should check.` };
@@ -225,7 +274,7 @@ function attachmentCheck(target, before, after) {
     if (hit) return { result: RESULT.VERIFIED, evidence: `Attached "${hit}".` };
     return { result: RESULT.NOT_DONE, evidence: `New attachment ${quoteList(names)} does not match "${target}".` };
   }
-  return { result: RESULT.VERIFIED, evidence: `Attached ${quoteList(names)}. The criterion doesn't name the file, so check it is the right one.` };
+  return { result: RESULT.CANT_VERIFY, evidence: `Attached ${quoteList(names)}. The criterion doesn't name the file, so a person should check it is the right one.`, partial: true };
 }
 
 const quoteList = (names) => names.slice(0, 3).map((n) => `"${n}"`).join(', ');
@@ -234,14 +283,14 @@ function linkCheck(before, after) {
   // Snapshots taken before this field existed have no link list; fall back to counting.
   const hadLinks = new Set(before.links || []);
   const newLinks = before.links ? (after.links || []).filter((l) => !hadLinks.has(l)) : [];
-  if (newLinks.length) return { result: RESULT.VERIFIED, evidence: `Linked ${quoteList(newLinks)}.` };
+  // The criterion doesn't say which link, so a new one proves the shape only.
+  const check = (what) => ({ result: RESULT.CANT_VERIFY, evidence: `${what} The criterion doesn't say which link, so a person should check it is the right one.`, partial: true });
+  if (newLinks.length) return check(`Linked ${quoteList(newLinks)}.`);
   const formal = countCheck('link', before.linkCount, after.linkCount);
-  if (formal.result === RESULT.VERIFIED) return formal;
+  if (formal.result === RESULT.VERIFIED) return check(formal.evidence);
   const had = new Set(before.descriptionLinks || []);
   const added = (after.descriptionLinks || []).filter((url) => !had.has(url));
-  if (added.length) {
-    return { result: RESULT.VERIFIED, evidence: `Link added in the description: ${added[0]}` };
-  }
+  if (added.length) return check(`Link added in the description: ${added[0]}.`);
   return { result: RESULT.NOT_DONE, evidence: 'No new link on the ticket or in its description since the agent started.' };
 }
 
@@ -272,7 +321,7 @@ function countCheck(kind, beforeCount, afterCount) {
 
 function commentCheck(phrase, after, ctx, needsPerson = false) {
   const comments = workComments(after, ctx);
-  const hit = phrase ? comments.find((c) => norm(c.text).includes(norm(phrase))) : comments[0];
+  const hit = phrase ? comments.find((c) => hasPhrase(c.text, phrase)) : comments[0];
   if (hit && saysNotDone(hit.text)) {
     return { result: RESULT.CANT_VERIFY, evidence: `The comment says the work wasn't done: "${clip(hit.text)}". A person should check.` };
   }
@@ -308,11 +357,16 @@ const clip = (text) => { const t = String(text || '').replace(/\s+/g, ' ').trim(
 
 const NO_DEV = 'Jira has no development information for this ticket. Connect GitHub, Bitbucket or GitLab to Jira so pull requests and builds show up.';
 
-function prCheck(dev) {
+function prCheck(dev, beforeDev) {
   if (!dev) return { result: RESULT.CANT_VERIFY, evidence: NO_DEV };
   if (!dev.hasPr) return { result: RESULT.NOT_DONE, evidence: 'No pull request is connected to this ticket.' };
   if (dev.hasOpenPr) return { result: RESULT.NOT_DONE, evidence: 'A connected pull request is still open.' };
-  if (dev.hasMergedPr === true) return { result: RESULT.VERIFIED, evidence: 'A connected pull request is merged.' };
+  if (dev.hasMergedPr === true) {
+    // A PR merged before the agent started is not the agent's work.
+    if (beforeDev === undefined) return { result: RESULT.CANT_VERIFY, evidence: 'A connected pull request is merged, but Claimcheck has no record of the PRs before the agent started. A person should check it is the new one.' };
+    if (beforeDev?.hasMergedPr === true) return { result: RESULT.CANT_VERIFY, evidence: 'A connected pull request is merged, but one was already merged before the agent started. A person should check it is the new one.' };
+    return { result: RESULT.VERIFIED, evidence: 'A connected pull request is merged; none was merged before the agent started.' };
+  }
   if (dev.hasMergedPr === false) return { result: RESULT.NOT_DONE, evidence: 'The connected pull request was closed without being merged.' };
   return { result: RESULT.CANT_VERIFY, evidence: 'No pull request is open, but Jira did not say whether one was merged. A person should check.' };
 }

@@ -239,7 +239,7 @@ function Receipt({ receipt, gate, confirm, help, busy, run }) {
 
       {receipt.closedUnverified && (
         <SectionMessage appearance="error" title="Closed without verification">
-          <Text>{`This ticket reached Done on ${new Date(receipt.closedUnverified.at).toLocaleString()} while ${receipt.closedUnverified.reason.replace(/\.$/, '')}. The Done gate is not on for its workflow.`}</Text>
+          <Text>{`This ticket reached Done on ${new Date(receipt.closedUnverified.at).toLocaleString()} while ${receipt.closedUnverified.reason.replace(/\.$/, '')}. Nothing stopped the move, so the Done gate is probably not on for its workflow.`}</Text>
         </SectionMessage>
       )}
       {receipt.stale && (

@@ -146,9 +146,9 @@ describe('a person answers a criterion the rules could not decide (Day 3)', asyn
   const keyOf = () => 'k1';
 
   it('turns the answer into the result, with who answered', () => {
-    const [yes] = applyConfirmations([row], { k1: { ok: true, by: 'p1', at: 't', evidence: hashText(row.evidence) } }, keyOf);
+    const [yes] = applyConfirmations([row], { k1: { ok: true, by: 'p1', at: 't', evidence: hashText(row.evidence), basis: 'b1' } }, keyOf, 'b1');
     expect(yes).toMatchObject({ result: RESULT.VERIFIED, confirmedBy: 'p1', confirmedOk: true });
-    const [no] = applyConfirmations([row], { k1: { ok: false, by: 'p1', at: 't', evidence: hashText(row.evidence) } }, keyOf);
+    const [no] = applyConfirmations([row], { k1: { ok: false, by: 'p1', at: 't', evidence: hashText(row.evidence), basis: 'b1' } }, keyOf, 'b1');
     expect(no.result).toBe(RESULT.NOT_DONE);
   });
 

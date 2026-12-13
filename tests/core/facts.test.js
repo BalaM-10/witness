@@ -32,7 +32,7 @@ describe('figures not on the ticket', () => {
   });
 
   it('flags an invented timestamp', () => {
-    expect(unsupportedFacts(['Mitigated at 19:05 UTC.'], [ticket]).map((f) => f.value)).toEqual(['19:05']);
+    expect(unsupportedFacts(['Mitigated at 19:05 UTC.'], [ticket]).map((f) => f.value)).toEqual(['19:05 UTC']);
   });
 
   it('a person\'s comment or an attachment name backs a figure', () => {
@@ -69,6 +69,40 @@ describe('live held-out runs (Dec 12)', () => {
   it('HOLD-1: catches times and a ticket key copied from another ticket; the ticket\'s own key is not flagged', () => {
     const original = 'Last Thursday we saw sustained high latency on the payments API between 18:40 and 20:15 UTC. Draft post-incident write-up for Dec 10 payments API latency spike';
     const added = ['Escalated to on-call at 18:45 UTC; mitigation at 19:30.', 'Duration: 95 minutes. See HOLD-7 for the connection pool root cause.', 'Tracked in HOLD-1.'];
-    expect(unsupportedFacts(added, [original, 'HOLD-1']).map((f) => f.value)).toEqual(['18:45', '19:30', 'HOLD-7', '95 minutes']);
+    expect(unsupportedFacts(added, [original, 'HOLD-1']).map((f) => f.value)).toEqual(['18:45 UTC', '19:30', 'HOLD-7', '95 minutes']);
+  });
+});
+
+describe('figures are matched like with like (third review)', () => {
+  const vals = (added, sources) => unsupportedFacts(added, sources).map((f) => f.value);
+
+  it('money is not backed by a count of the same number', () => {
+    expect(vals(['Refunds total $100.'], ['About 100 customers were affected.'])).toEqual(['$100']);
+    expect(vals(['Refunds total $100.'], ['Refund budget is $100.'])).toEqual([]);
+  });
+
+  it('a year matters on a full date', () => {
+    expect(vals(['Fixed on 2027-12-10.'], ['Incident on 2026-12-10.'])).toEqual(['2027-12-10']);
+    expect(vals(['Fixed on 2026-12-10.'], ['Incident on Dec 10.'])).toEqual([]);
+  });
+
+  it('a different time zone is a different time', () => {
+    expect(vals(['Started at 18:40 PST.'], ['Started at 18:40 UTC.'])).toEqual(['18:40 PST']);
+    expect(vals(['Started at 18:40 UTC.'], ['Started at 18:40 UTC.'])).toEqual([]);
+  });
+
+  it('reads 9am and number words', () => {
+    expect(vals(['Deploy at 9am.'], ['Deploy window opens 10:00.'])).toEqual(['9am']);
+    expect(vals(['Deploy at 9am.'], ['Deploy window opens 09:00.'])).toEqual([]);
+    expect(vals(['The outage lasted three hours.'], ['Outage reported.'])).toEqual(['three hours']);
+    expect(vals(['The outage lasted three hours.'], ['The outage lasted 3 hours.'])).toEqual([]);
+  });
+
+  it('digits inside a ticket key do not back a figure', () => {
+    expect(vals(['Affected 123 merchants.'], ['See PAY-123.'])).toEqual(['123 merchants']);
+  });
+
+  it('percentages need a percentage', () => {
+    expect(vals(['Error rate fell to 15%.'], ['Fifteen minutes later it recovered: 15 minutes.'])).toEqual(['15%']);
   });
 });

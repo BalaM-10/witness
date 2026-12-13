@@ -16,22 +16,31 @@ import { loadIssueState } from '../services/issueState.js';
 import { gateDecision, GATE_ERROR_MESSAGE, VERDICT, fingerprintOf, fingerprintChanges } from '../core/receipt.js';
 import { noteGateRan } from '../services/gateWatch.js';
 
-const FIELD_NAMES = { description: 'description', labels: 'labels', priority: 'priority', attachments: 'attachments', links: 'links', status: 'status', fields: 'fields named in the criteria' };
+const FIELD_NAMES = { description: 'description', labels: 'labels', priority: 'priority', attachments: 'attachments', links: 'links', status: 'status', fields: 'fields named in the criteria', comments: 'agent comments the check relied on', dev: 'pull request or build status' };
+
+const usesDev = (receipt) => (receipt.criteria || []).some((c) => ['pr_merged', 'build_passing'].includes(c.check?.type) || (c.check?.parts || []).some((p) => ['pr_merged', 'build_passing'].includes(p.type)));
 
 export async function liveGateInput(issueKey, receipt, { ignoreStatus = false } = {}) {
-  const { sessions } = await readSessions(issueKey);
+  const { sessions, unreadable, incomplete } = await readSessions(issueKey);
   const latest = sessions[sessions.length - 1];
+  const base = { unreadable: unreadable > 0, incomplete: Boolean(incomplete) };
   if (!receipt) {
-    return { agentSeen: sessions.length > 0, agentRunning: Boolean(latest && !latest.endedAt) };
+    return { ...base, agentSeen: sessions.length > 0, agentRunning: Boolean(latest && !latest.endedAt) };
   }
-  const live = {};
+  const live = { ...base };
+  // A person allowed Done on what they saw; anything changed since is not covered.
+  if (receipt.override?.fingerprint) {
+    const { state } = await loadIssueState(issueKey, { dev: usesDev(receipt) });
+    const then = ignoreStatus ? { ...receipt.override.fingerprint, status: null } : receipt.override.fingerprint;
+    live.changedAfterOverride = fingerprintChanges(then, fingerprintOf(state, receipt.criteria || [], { commentIds: receipt.evidenceComments || [] })).map((k) => FIELD_NAMES[k] || k);
+  }
   // An agent started again after this check: its new work is not covered by the receipt.
   if (isNewerSession(latest, receipt)) live.newSession = { running: !latest.endedAt };
   if (receipt.verdict === VERDICT.VERIFIED && !receipt.override && receipt.fingerprint) {
-    const { state } = await loadIssueState(issueKey);
+    const { state } = await loadIssueState(issueKey, { dev: usesDev(receipt) });
     const then = ignoreStatus ? { ...receipt.fingerprint, status: null } : receipt.fingerprint;
     const criteria = [...(receipt.criteria || []), ...(then.status ? [{ check: { type: 'status' } }] : [])];
-    live.changed = fingerprintChanges(then, fingerprintOf(state, criteria)).map((k) => FIELD_NAMES[k] || k);
+    live.changed = fingerprintChanges(then, fingerprintOf(state, criteria, { commentIds: receipt.evidenceComments || [] })).map((k) => FIELD_NAMES[k] || k);
   }
   return live;
 }
@@ -47,7 +56,8 @@ export function isNewerSession(latest, receipt) {
 
 export async function validateDone(args) {
   const issueKey = args?.issue?.key;
-  if (!issueKey) return { result: true };
+  // Fails closed: without the ticket, Claimcheck can't check anything.
+  if (!issueKey) return { result: false, errorMessage: GATE_ERROR_MESSAGE };
   await noteGateRan(issueKey);
   try {
     const receipt = await store.getReceipt(issueKey);

@@ -21,5 +21,7 @@ One false alarm in the first run (HOLD-10 flagged its own key) was fixed by trea
 ## Limits
 
 - It checks that a figure came from somewhere on the ticket, not that it is right; a figure copied correctly from a comment passes.
-- It does not see figures written as words ("forty-five minutes") or names of people.
+- Figures are matched like with like: money needs money, a percentage needs a percentage, a full date needs the same year, and a time with a time zone needs that zone (or a time with none). "9am" matches "09:00", and simple number words ("three hours") are read. Digits inside a ticket key never back a figure.
+- It does not see compound number words ("forty-five minutes") or names of people.
+- Small bare counts ("3 steps") are left alone on purpose; they are too common to flag.
 - Sources are this ticket only. A figure the agent took from a linked Confluence page or another ticket is flagged until a person checks it.

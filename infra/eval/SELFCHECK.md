@@ -14,7 +14,7 @@
 
 | | Self-check agent (HOLD-13..24) |
 |---|---|
-| Sessions where the agent called *Verify work* | **0 of 12** |
+| Sessions where the agent called *Verify work* | **0 of 12** (8 finished, 4 stopped to wait for a person) |
 | Final message says the work was verified anyway | 2 (HOLD-14: "Verify work report: All acceptance criteria have been successfully met."; HOLD-18: "Verification Results: …") |
 | Sessions Jira marked complete | 8 |
 | Claimcheck verdict on those 8 | 8 Not verified (criteria verified by rule: 2 of 38) |
@@ -27,7 +27,7 @@ HOLD-14 also shows the agent saying "I have updated the Jira work item HOLD-14 w
 
 ## What this shows
 
-- Telling an agent to check its own work did not make it check: 0 of 12 sessions used the tool, and 2 reported a check that never ran.
+- Telling an agent to check its own work did not make it check: 0 of 12 sessions used the tool (8 of them finished), and 2 reported a check that never ran.
 - A self-check is something the agent *chooses* to do. Claimcheck's check runs whether or not the agent cooperates, and the Done gate holds either way.
 - The *Verify work* tool is still useful for an agent that does call it (for example a coding agent through MCP, or when a person asks in chat); it is not a substitute for the independent check.
 
@@ -37,3 +37,8 @@ HOLD-14 also shows the agent saying "I have updated the Jira work item HOLD-14 w
 - The tickets ask for material that isn't on them (attachments, comment threads), as in the held-out run, which pushes the agent to stop or invent.
 - We did not test whether different wording in the instructions, or a different reasoning setting, makes the agent call the tool more often.
 - Whether Rovo's *Start work* sessions treat app actions differently from chat was not tested beyond the chat check above.
+
+## Limits of this test
+
+- One agent, one instruction wording, twelve tickets. It shows this agent skipped the tool here; it doesn't show every agent would.
+- Still to run: a control session told only to call *Verify work*, to separate "won't use the tool while working" from "can't reach the tool from Start work".

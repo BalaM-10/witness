@@ -42,6 +42,8 @@ export const jira = {
       pages.push(...values);
       if (values.length < 100) break;
     }
+    // Older entries were left out: whatever they held is unknown.
+    pages.incomplete = from > 0;
     return pages;
   },
 

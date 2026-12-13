@@ -144,11 +144,11 @@ const GATE_STEPS = 'Open the project\'s workflow, select the transition into Don
 
 function GateCard({ gate }) {
   if (!gate || gate.state === 'on') {
-    return gate ? <SectionMessage appearance="success" title="Done gate is on"><Text>{`It last checked ${gate.issueKey} on ${new Date(gate.at).toLocaleString()}.`}</Text></SectionMessage> : null;
+    return gate ? <SectionMessage appearance="success" title={`Done gate last seen running ${new Date(gate.at).toLocaleDateString()}`}><Text>{`It last checked ${gate.issueKey} on ${new Date(gate.at).toLocaleString()}. Claimcheck can only see the gate when it runs, so if the workflow changed since then, check the rule is still on the transition into Done.`}</Text></SectionMessage> : null;
   }
   if (gate.state === 'missing') {
     return (
-      <SectionMessage appearance="error" title="Done gate is not on">
+      <SectionMessage appearance="error" title="Done gate not seen running">
         <Text>{`${gate.issueKey} reached Done without verified work on ${new Date(gate.at).toLocaleString()}, so the gate is not on for its workflow.`}</Text>
         <Text>{GATE_STEPS}</Text>
       </SectionMessage>

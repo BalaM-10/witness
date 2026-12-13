@@ -73,7 +73,7 @@ vi.mock('../../src/backend/services/jira.js', () => {
       },
       getCreateMeta: async () => ({ issueTypes: [{ id: '10001', name: 'Task', subtask: false }] }),
       searchProjects: async () => ({ values: [{ key: 'KAN', name: 'Kanban' }] }),
-      userCanEdit: async () => true,
+      userCanEdit: async (key) => !db.readOnly?.has(key),
       userCanView: async (key) => !db.hidden?.has(key),
       userIsAdmin: async () => true,
     },
@@ -105,7 +105,7 @@ const { restoreDamage, sendBackToAgent, overrideGate, verifyJob } = await import
 const { runTestAgentFix } = await import('../../src/backend/services/testAgent.js');
 const { validateDone } = await import('../../src/backend/handlers/validator.js');
 const { onAssigned, onCommented, onUpdated } = await import('../../src/backend/handlers/triggers.js');
-const { verifyWork, getReceipt } = await import('../../src/backend/handlers/rovoActions.js');
+const { verifyWork, getReceipt, testAgentSubmitWork } = await import('../../src/backend/handlers/rovoActions.js');
 const { contextStatus, privacyReport } = await import('../../src/backend/handlers/platform.js');
 const { store } = await import('../../src/backend/services/store.js');
 const { buildReport } = await import('../../src/backend/core/report.js');
@@ -119,6 +119,7 @@ beforeEach(() => {
   db.actor = APP_ID;
   db.failReads = false;
   db.hidden = null;
+  db.readOnly = null;
   db.closedAccounts = null;
 });
 
@@ -371,6 +372,14 @@ describe('Rovo "check my work"', () => {
     expect(await verifyWork({ issueKey: first.key }, {})).toMatch(/don't have permission/);
     expect(await getReceipt({ issueKey: first.key }, {})).toMatch(/don't have permission/);
     db.hidden = null;
+  });
+
+  it('only lets people who can edit a ticket run the test agent on it', async () => {
+    const [first] = await createDemoTickets('KAN');
+    db.readOnly = new Set([first.key]);
+    expect(await testAgentSubmitWork({ issueKey: first.key }, {})).toMatch(/need permission to edit/);
+    expect(db.kv.get(`job:${first.key}`)).toBeUndefined();
+    db.readOnly = null;
   });
 });
 

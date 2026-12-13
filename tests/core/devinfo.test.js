@@ -4,7 +4,7 @@ import { evaluateCriteria, RESULT } from '../../src/backend/core/checks.js';
 import { heading, bulletList, docFromBlocks } from '../../src/backend/core/adf.js';
 
 const base = { descriptionText: '', headings: [], labels: [], priority: null, status: null, attachments: [], linkCount: 0, comments: [] };
-const run = (type, dev) => evaluateCriteria([{ id: 'c1', text: 'x', check: { type } }], base, { ...base, dev })[0];
+const run = (type, dev, beforeDev = null) => evaluateCriteria([{ id: 'c1', text: 'x', check: { type } }], { ...base, dev: beforeDev }, { ...base, dev })[0];
 
 describe('pull request and build checks', () => {
   it('recognises the wording', () => {
@@ -27,6 +27,12 @@ describe('pull request and build checks', () => {
     expect(run('pr_merged', { hasPr: true, hasOpenPr: false, hasMergedPr: null }).result).toBe(RESULT.CANT_VERIFY);
     expect(run('pr_merged', { hasPr: true, hasOpenPr: true }).evidence).toMatch(/still open/);
     expect(run('pr_merged', { hasPr: false, hasBuilds: true }).result).toBe(RESULT.NOT_DONE);
+  });
+
+  it('a PR merged before the agent started, or with no record of before, goes to a person (third review)', () => {
+    const merged = { hasPr: true, hasOpenPr: false, hasMergedPr: true };
+    expect(run('pr_merged', merged, merged).result).toBe(RESULT.CANT_VERIFY);
+    expect(evaluateCriteria([{ id: 'c1', text: 'x', check: { type: 'pr_merged' } }], base, { ...base, dev: merged })[0].result).toBe(RESULT.CANT_VERIFY);
   });
 
   it('checks builds', () => {

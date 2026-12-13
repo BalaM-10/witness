@@ -11,22 +11,52 @@
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
-const UNIT = '(%|percent|k|m|bn|million|billion|thousand|ms|milliseconds?|s|secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|weeks?|months?|users?|merchants?|customers?|requests?|transactions?|orders?|errors?|developers?|engineers?|seats?|employees?|services?|tickets?|instances?|calls?|rps|qps|gb|tb|mb)';
+const TIME_UNITS = 'ms|milliseconds?|s|secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|weeks?|months?';
+const COUNT_UNITS = 'users?|merchants?|customers?|requests?|transactions?|orders?|errors?|developers?|engineers?|seats?|employees?|services?|tickets?|instances?|calls?|people|accounts?|incidents?|rps|qps|gb|tb|mb';
+const SCALE_UNITS = 'k|m|bn|million|billion|thousand';
+const UNIT = `(%|percent|${SCALE_UNITS}|${TIME_UNITS}|${COUNT_UNITS})`;
+const WORD_NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90, hundred: 100 };
+const TZ = '(utc|gmt|[a-z]{1,2}[sd]t|cet|ist)';
+
+/** What a unit is, so "$100" is never backed by "100 days". */
+function family(unit, money) {
+  if (money) return 'money';
+  if (!unit) return '';
+  const u = unit.toLowerCase();
+  if (u === '%' || u === 'percent') return 'percent';
+  if (new RegExp(`^(${SCALE_UNITS})$`).test(u)) return 'scale';
+  if (new RegExp(`^(${TIME_UNITS})$`).test(u)) return 'time';
+  return 'count';
+}
+const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, bn: 1e9, billion: 1e9 };
 
 const PATTERNS = [
-  // 18:40, 9:05 UTC
-  { kind: 'time', re: /\b([01]?\d|2[0-3]):([0-5]\d)\b/g, key: (m) => `t${+m[1]}:${m[2]}` },
+  // 18:40, 9:05 UTC, 9am, 9:30 pm
+  { kind: 'time', re: new RegExp(`\\b([01]?\\d|2[0-3]):([0-5]\\d)(?:\\s?(am|pm))?(?:\\s?${TZ})?\\b`, 'gi'), key: (m) => timeKey(m[1], m[2], m[3], m[4]) },
+  { kind: 'time', re: new RegExp(`\\b(1[0-2]|0?[1-9])\\s?(am|pm)(?:\\s?${TZ})?\\b`, 'gi'), key: (m) => timeKey(m[1], '00', m[2], m[3]) },
   // 2026-12-10
-  { kind: 'date', re: /\b(\d{4})-(\d{2})-(\d{2})\b/g, key: (m) => `d${+m[2]}-${+m[3]}` },
-  // Dec 10, December 10th
-  { kind: 'date', re: new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'gi'), key: (m) => `d${MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1}-${+m[2]}` },
-  // 10 December
-  { kind: 'date', re: new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH}\\b`, 'gi'), key: (m) => `d${MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1}-${+m[1]}` },
+  { kind: 'date', re: /\b(\d{4})-(\d{2})-(\d{2})\b/g, key: (m) => `d${+m[2]}-${+m[3]}-${m[1]}` },
+  // Dec 10, December 10th, December 10, 2026
+  { kind: 'date', re: new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4}))?`, 'gi'), key: (m) => `d${MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1}-${+m[2]}${m[3] ? `-${m[3]}` : ''}` },
+  // 10 December (2026)
+  { kind: 'date', re: new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH}\\b(?:,?\\s+(\\d{4}))?`, 'gi'), key: (m) => `d${MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1}-${+m[1]}${m[3] ? `-${m[3]}` : ''}` },
   // PAY-123
   { kind: 'ticket', re: /\b([A-Z][A-Z0-9]{1,9}-\d+)\b/g, key: (m) => `k${m[1]}` },
+  // three hours, fifteen percent
+  { kind: 'number', re: new RegExp(`\\b(${Object.keys(WORD_NUMBERS).join('|')})\\s+${UNIT}(?![a-z0-9])`, 'gi'), key: (m) => `n${WORD_NUMBERS[m[1].toLowerCase()]}|${family(m[2])}` },
   // $12,000 · 2.5M · 45 minutes · 3.2% · 150 developers
-  { kind: 'number', re: new RegExp(`(\\$|€|£)?\\b(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)\\s?${UNIT}?\\b`, 'gi'), key: numberKey },
+  { kind: 'number', re: new RegExp(`(\\$|€|£)?\\b(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)\\s?${UNIT}?(?![a-z0-9])`, 'gi'), key: numberKey },
 ];
+
+function timeKey(h, mm, ampm, tz) {
+  let hour = +h;
+  if (ampm) {
+    const pm = ampm.toLowerCase() === 'pm';
+    if (pm && hour < 12) hour += 12;
+    if (!pm && hour === 12) hour = 0;
+  }
+  return `t${hour}:${mm}${tz ? `@${tz.toLowerCase()}` : ''}`;
+}
 
 /** A figure worth checking: money, a unit, a decimal, a percentage, or 3+ digits. Small bare counts ("3 steps") are left alone. */
 function numberKey(m) {
@@ -35,11 +65,13 @@ function numberKey(m) {
   const meaningful = money || unit || value.includes('.') || value.length >= 3;
   if (!meaningful) return null;
   if (!money && !unit && /^(19|20)\d\d$/.test(value)) return `y${value}`;
-  return `n${Number(value)}`;
+  const fam = family(unit, money);
+  const n = fam === 'scale' ? Number(value) * SCALE[unit.toLowerCase()] : Number(value);
+  return `n${n}|${fam}`;
 }
 
-/** Every specific in a text, as { kind, value, key }. */
-export function specificsIn(text) {
+/** Every specific in a text, as { kind, value, key }. Spans already taken by a time, date or key are skipped. */
+export function specificsIn(text, { withSpans = false } = {}) {
   const out = [];
   const seen = new Set();
   const taken = [];
@@ -48,7 +80,6 @@ export function specificsIn(text) {
     for (const m of s.matchAll(re)) {
       const start = m.index;
       const end = start + m[0].length;
-      // A number that is part of a time, date or key already found is not a separate fact.
       if (taken.some(([a, b]) => start < b && end > a)) continue;
       const k = key(m);
       if (!k) continue;
@@ -58,18 +89,55 @@ export function specificsIn(text) {
       out.push({ kind, value: m[0].trim(), key: k });
     }
   }
-  return out;
+  return withSpans ? { found: out, taken } : out;
 }
 
-/** The keys of every specific in the source texts, plus bare numbers so "45 minutes" is backed by "45 min". */
-function sourceKeys(texts) {
+/** What the sources contain, keyed so each kind of figure is matched like with like. */
+function sourceIndex(texts) {
   const keys = new Set();
+  const bare = new Set();
+  const times = new Map();
   for (const t of texts) {
-    for (const f of specificsIn(t)) keys.add(f.key);
-    for (const m of String(t || '').matchAll(/\d+(?:,\d{3})*(?:\.\d+)?/g)) keys.add(`n${Number(m[0].replace(/,/g, ''))}`);
-    for (const m of String(t || '').matchAll(/\b(19|20)\d\d\b/g)) keys.add(`y${m[0]}`);
+    const s = String(t || '');
+    const { found, taken } = specificsIn(s, { withSpans: true });
+    for (const f of found) {
+      keys.add(f.key);
+      if (f.kind === 'date') keys.add(f.key.split('-').slice(0, 2).join('-'));
+      if (f.kind === 'time') {
+        const [clock, tz = ''] = f.key.split('@');
+        if (!times.has(clock)) times.set(clock, new Set());
+        times.get(clock).add(tz);
+      }
+    }
+    // Plain numbers ("45-minute", "headcount of 210"), but not digits inside a key, date or time.
+    for (const m of s.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?/g)) {
+      if (taken.some(([a, b]) => m.index >= a && m.index < b && !/^\d/.test(s.slice(a, b)))) continue;
+      if (taken.some(([a, b]) => m.index >= a && m.index < b && /:\d|-\d{2}-/.test(s.slice(a, b)))) continue;
+      bare.add(Number(m[0].replace(/,/g, '')));
+    }
   }
-  return keys;
+  return { keys, bare, times };
+}
+
+function isBacked(f, src) {
+  if (src.keys.has(f.key)) return true;
+  if (f.kind === 'date') {
+    const parts = f.key.split('-');
+    // "2026-12-10" is backed by "Dec 10"; "Dec 10" by "2026-12-10".
+    if (parts.length === 3) return src.keys.has(parts.slice(0, 2).join('-')) && ![...src.keys].some((k) => k.startsWith(`${parts.slice(0, 2).join('-')}-`) && k !== f.key);
+    return [...src.keys].some((k) => k.startsWith(`${f.key}-`));
+  }
+  if (f.kind === 'time') {
+    const [clock, tz] = f.key.split('@');
+    const seen = src.times.get(clock);
+    return Boolean(seen && (!tz || seen.has(tz) || seen.has('')));
+  }
+  if (f.kind === 'number' && f.key.startsWith('n')) {
+    const [num, fam] = f.key.slice(1).split('|');
+    // Durations and counts may be backed by the same plain number; money, percentages and scaled figures need their own kind.
+    if (['time', 'count', ''].includes(fam) && src.bare.has(Number(num))) return true;
+  }
+  return false;
 }
 
 /** Sentences of `after` that are not in `before`. */
@@ -88,12 +156,12 @@ export function addedText(beforeText, afterText) {
  * @param sources  texts it could have taken facts from
  */
 export function unsupportedFacts(added, sources, { limit = 10 } = {}) {
-  const known = sourceKeys(sources);
+  const src = sourceIndex(sources);
   const found = [];
   const seen = new Set();
   for (const piece of added) {
     for (const f of specificsIn(piece)) {
-      if (known.has(f.key) || seen.has(f.key)) continue;
+      if (seen.has(f.key) || isBacked(f, src)) continue;
       seen.add(f.key);
       found.push({ kind: f.kind, value: f.value, context: clip(piece) });
       if (found.length >= limit) return found;

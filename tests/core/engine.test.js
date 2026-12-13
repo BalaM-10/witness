@@ -125,12 +125,14 @@ describe('gate and tally', () => {
 });
 
 describe('link criteria', () => {
-  it('accepts a link the agent wrote into the description', async () => {
+  it('finds a link the agent wrote into the description, and sends an unnamed link to a person (third review)', async () => {
     const { evaluateCriteria, RESULT } = await import('../../src/backend/core/checks.js');
     const base = { descriptionText: '', headings: [], labels: [], attachments: [], linkCount: 0, comments: [], descriptionLinks: ['https://old.example'] };
     const crit = [{ id: 'c1', text: 'Link the runbook page', check: { type: 'link' } }];
     const after = { ...base, descriptionLinks: ['https://old.example', 'https://wiki.example/runbook'] };
-    expect(evaluateCriteria(crit, base, after)[0]).toMatchObject({ result: RESULT.VERIFIED, evidence: 'Link added in the description: https://wiki.example/runbook' });
+    const [r] = evaluateCriteria(crit, base, after);
+    expect(r.result).toBe(RESULT.CANT_VERIFY);
+    expect(r.evidence).toMatch(/Link added in the description: https:\/\/wiki.example\/runbook/);
     expect(evaluateCriteria(crit, base, base)[0].result).toBe(RESULT.NOT_DONE);
   });
 

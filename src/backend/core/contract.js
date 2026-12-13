@@ -73,10 +73,42 @@ function cleanText(value) {
  * Returns { type: 'unknown' } when no reliable check exists; Claimcheck then
  * reports "Can't verify" instead of guessing.
  */
+// Wording that turns a criterion around or makes it conditional. A rule that
+// doesn't understand it would read the criterion backwards, so it goes to a person.
+const NEGATION = /\b(not|never|no|don'?t|doesn'?t|isn'?t|aren'?t|won'?t|shouldn'?t|mustn'?t|cannot|can'?t|without|unless|except|instead of|only if|provided that|as long as|until)\b|\bn't\b/i;
+const NEGATION_AWARE = new Set(['label_absent', 'unchanged', 'not_mentions', 'section_absent']);
+
+/** Rules that read "do not", "never", "remove" correctly. */
+function negativeRule(value) {
+  const q = '["\'`“‘]';
+  const nq = '[^"\'`”’]';
+  let m = value.match(new RegExp(`\\b(?:do not|don'?t|never|must not|mustn'?t|should not|shouldn'?t)\\s+(?:add|apply|set|use|put)\\s+(?:the\\s+|a\\s+|any\\s+)?(?:labels?\\s+)?${q}?([\\w.-]+)${q}?(?:\\s+labels?)?\\b`, 'i'));
+  if (m && /\blabels?\b/i.test(value)) return { type: 'label_absent', value: m[1] };
+  m = value.match(new RegExp(`\\b(?:do not|don'?t|never|must not|mustn'?t|should not|shouldn'?t|avoid)\\s+(?:mention(?:ing)?|includ(?:e|ing)|us(?:e|ing)|referenc(?:e|ing))\\b[^"'\`“]*${q}(${nq}{2,80})${q}`, 'i'));
+  if (m) return { type: 'not_mentions', value: m[1].trim() };
+  m = value.match(new RegExp(`\\b(?:remove|delete|drop|get rid of)\\s+(?:the\\s+)?${q}(${nq}{2,80})${q}\\s+(?:section|heading)\\b`, 'i'))
+    || value.match(new RegExp(`\\bno\\s+${q}(${nq}{2,80})${q}\\s+(?:section|heading)\\s+(?:remains|is left|left)\\b`, 'i'));
+  if (m) return { type: 'section_absent', value: m[1].trim() };
+  return null;
+}
+
+const isNegationAware = (check) => NEGATION_AWARE.has(check?.type) || (check?.type === 'all' && (check.parts || []).some(isNegationAware));
+
 export function inferCheck(raw) {
   const value = raw.trim();
   const tag = value.match(/\[check:\s*([^\]]+)\]/i);
   if (tag) return tagCheck(tag[1].trim());
+  if (/\bpriority\b.*\b(at least|at most|or higher|or lower|or above|or below)\b/i.test(value)) return { type: 'unknown', about: 'priority' };
+  const negative = negativeRule(value);
+  if (negative) return negative;
+  const check = readRule(value);
+  if (check.type !== 'unknown' && NEGATION.test(value) && !isNegationAware(check)) {
+    return { type: 'unknown', about: 'negation' };
+  }
+  return check;
+}
+
+function readRule(value) {
 
   // Jira fields, often several in one criterion ("Labels include X and Y,
   // priority raised to High, and status moved to In Progress"). Every part
@@ -91,13 +123,19 @@ export function inferCheck(raw) {
   let m = value.match(/\blabel(?:led)?(?: it)?(?: with)?\s+["'`“]?([\w.-]+)["'`”]?/i);
   if (m && !STOPWORDS.has(m[1].toLowerCase()) && /\b(add|apply|set|tag|label)/i.test(value)) return { type: 'label', value: m[1] };
 
+  if (/\bpriority\b.*\b(at least|at most|or higher|or lower|or above|or below)\b/i.test(value)) return { type: 'unknown', about: 'priority' };
   m = value.match(/\bpriority\s+(?:to|as|=)\s+["'`“]?(\w+)["'`”]?/i);
   if (m) return { type: 'priority', value: m[1] };
 
   m = value.match(/["'`“]([^"'`”]{2,80})["'`”]\s+section\b/i)
     || value.match(/\bsection\s+(?:called|named|titled)\s+["'`“]([^"'`”]{2,80})["'`”]/i)
     || value.match(/\bheading\s+["'`“]([^"'`”]{2,80})["'`”]/i);
-  if (m) return { type: 'section', value: m[1].trim() };
+  if (m) {
+    const section = { type: 'section', value: m[1].trim() };
+    // "a Rollback section with at least 3 steps": the section and the count both count.
+    const counted = countCheck(value);
+    return counted ? { type: 'all', parts: [section, { ...counted, section: section.value }] } : section;
+  }
 
   const counted = countCheck(value);
   if (counted) return counted;
@@ -308,6 +346,8 @@ function parseTag(body) {
     case 'attachment': return { type: 'attachment', value: arg || null };
     case 'comment': return { type: 'comment', value: arg || null };
     case 'no-label': case 'nolabel': return { type: 'label_absent', value: arg };
+    case 'no-mention': return arg ? { type: 'not_mentions', value: arg.replace(/^["“]|["”]$/g, '') } : { type: 'unknown' };
+    case 'no-section': return arg ? { type: 'section_absent', value: arg.replace(/^["“]|["”]$/g, '') } : { type: 'unknown' };
     case 'field': {
       const f = arg.match(/^["“]?([^"”=]+?)["”]?\s*(?:=|\bto\b)\s*["“]?(.+?)["”]?$/i);
       return f ? { type: 'field', field: f[1].trim().toLowerCase(), value: f[2].trim() } : { type: 'unknown' };

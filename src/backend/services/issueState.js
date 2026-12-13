@@ -20,7 +20,7 @@ export async function loadIssueState(issueKey, { dev = false } = {}) {
  * The merged and passing questions answer null when this Jira site can't answer
  * them, so the check says "a person should check" instead of guessing.
  */
-async function loadDevInfo(issueKey) {
+export async function loadDevInfo(issueKey) {
   const ask = (clause) => jira.issueMatches(issueKey, clause).catch((error) => {
     console.warn(`[witness] ${clause} unavailable: ${error.message}`);
     return null;
