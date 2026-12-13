@@ -66,12 +66,12 @@ export function suggestRule(text) {
   const template = !sectionList && t.match(/\btemplate\s*:\s*(.+?)(?:\.|$)/i);
   if (template) {
     const names = listItems(template[1]);
-    if (names.length >= 2) return make(names.map((n) => `section ${cap(n)}`).join('; '), `a heading for each of: ${names.join(', ')}`);
+    if (names.length >= 2) return make(names.map((n) => `section ${cap(n)}`).join('; '), `the description has a heading for each of: ${names.join(', ')}`);
   }
   if (sectionList) {
     const names = listItems(sectionList[1]);
     if (names.length >= 2) {
-      return make(names.map((n) => `section ${cap(n)}`).join('; '), `a heading for each of: ${names.join(', ')}`);
+      return make(names.map((n) => `section ${cap(n)}`).join('; '), `the description has a heading for each of: ${names.join(', ')}`);
     }
   }
 
@@ -83,20 +83,20 @@ export function suggestRule(text) {
     const name = cap(clean(quoted[1]));
     const count = minCount ? num(minCount[1]) : null;
     return count
-      ? make(`section ${name}; count ${count} in ${name}`, `a "${name}" heading with at least ${count} items under it`)
-      : make(`section ${name}`, `a "${name}" heading in the description`);
+      ? make(`section ${name}; count ${count} in ${name}`, `the description has a "${name}" heading with at least ${count} items under it`)
+      : make(`section ${name}`, `the description has a "${name}" heading with real text under it`);
   }
 
   // '"who to ask about what" table': the quoted words appear.
   const quotedThing = (t.match(/[“"]([^”"]{2,40})[”"]\s+(?:table|list|checklist)\b/i) || text.match(/[“"]([^”"]{2,40})[”"]\s+(?:table|list|checklist)\b/i));
-  if (quotedThing) return make(`mentions ${clean(quotedThing[1])}`, `the words "${clean(quotedThing[1])}" in the description`);
+  if (quotedThing) return make(`mentions ${clean(quotedThing[1])}`, `the description contains the words "${clean(quotedThing[1])}"`);
 
   // An unquoted named section: 'A rollback section exists', 'Customer impact section includes ...'.
   const namedSection = t.match(/^(?:an?\s+|the\s+)?([a-z][\w -]{1,30}?)\s+section\b/i);
   if (namedSection && !/^(?:each|every|all|no|any|vendor)\b/i.test(namedSection[1])) {
     let n = namedSection[1];
     while (FILLER.test(n)) n = n.replace(FILLER, '');
-    if (n && !VAGUE.test(n)) return make(`section ${cap(n)}`, `a "${cap(n)}" heading in the description`);
+    if (n && !VAGUE.test(n)) return make(`section ${cap(n)}`, `the description has a "${cap(n)}" heading with real text under it`);
   }
 
   // Each named item mentioned: 'covering pricing model, SDKs, targeting rules, and audit logs',
@@ -111,27 +111,27 @@ export function suggestRule(text) {
   }
 
   // Pros and cons.
-  if (/\bpros and cons\b/i.test(t)) return make('mentions pros; mentions cons', 'the words "pros" and "cons" in the description');
+  if (/\bpros and cons\b/i.test(t)) return make('mentions pros; mentions cons', 'the description uses the words "pros" and "cons"');
 
   // A heading named by the criterion, with a count if one is given: 'Clear recommendation with the top two reasons'.
   const name = headingName(t);
   if (name) {
     const count = minCount ? num(minCount[1]) : null;
     return count
-      ? make(`section ${name}; count ${count} in ${name}`, `a "${name}" heading with at least ${count} items under it`)
-      : make(`section ${name}`, `a "${name}" heading in the description`);
+      ? make(`section ${name}; count ${count} in ${name}`, `the description has a "${name}" heading with at least ${count} items under it`)
+      : make(`section ${name}`, `the description has a "${name}" heading with real text under it`);
   }
 
   // At least N items anywhere.
   const atLeast = t.match(new RegExp(`\\bat least ${NUMBER}\\b`, 'i'));
-  if (atLeast) return make(`count ${num(atLeast[1])}`, `at least ${num(atLeast[1])} list items in the description`);
+  if (atLeast) return make(`count ${num(atLeast[1])}`, `the description has at least ${num(atLeast[1])} list items`);
   return null;
 }
 
 function make(tag, checks) {
   const check = tagCheck(tag);
   if (!check || check.type === 'unknown' || (check.type === 'all' && check.parts.some((p) => p.type === 'unknown'))) return null;
-  return { tag, checks: `Checks only that there is ${checks}. It does not judge whether the content is right.` };
+  return { tag, checks: `Checks only that ${checks}. It does not judge whether the content is right.` };
 }
 
 /** True when a criterion is worth suggesting a rule for: no rule yet, and not wording Claimcheck refuses to guess. */
