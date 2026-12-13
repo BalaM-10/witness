@@ -41,4 +41,16 @@ HOLD-14 also shows the agent saying "I have updated the Jira work item HOLD-14 w
 ## Limits of this test
 
 - One agent, one instruction wording, twelve tickets. It shows this agent skipped the tool here; it doesn't show every agent would.
-- Still to run: a control session told only to call *Verify work*, to separate "won't use the tool while working" from "can't reach the tool from Start work".
+
+## Control run (Dec 12, 2026)
+
+**Question.** Did the self-check agent skip the tool because it was busy doing the work, or does a *Start work* session not reach the tool at all?
+
+- **Agent.** "Verify Work Control", a copy of the self-check agent with the same tools (including *Verify work*) and one instruction only: *"When you are given a Jira work item, do not change the work item. Use the Verify work tool on the work item. Then add a comment on the work item that says exactly what Verify work returned, starting with "Verify work returned:". Do nothing else."*
+- **Ticket.** HOLD-25, a fresh clone of HOLD-14.
+- **Start work session.** Rovo's *Debug response* lists 10 tool calls: Get work item, Get editable fields, Search ×3, Search with JQL ×5. **No *Verify work* call.** The agent ignored its only instruction, tried to do the comparison, and stopped to ask for the attachments ("I was unable to complete the comparison task for HOLD-25 because the necessary source data … could not be found").
+- **Same agent, same ticket, in chat.** Asked "Use the Verify work tool on HOLD-25 now and tell me exactly what it returned", it called the tool at once and quoted Claimcheck's receipt ("Checked automatically: 0 of 5, 5 need a person …").
+
+**What this adds.** In a *Start work* session this agent works the ticket whatever its instructions say, and in 13 of 13 sessions (12 self-check plus this control) it never called *Verify work*. In chat it calls the tool every time it's asked. So a check inside the agent can't be relied on in the flow teams actually use; Claimcheck's check, run from the ticket's own history, and the Done gate don't depend on the agent's choices.
+
+**Limits.** One control session. We did not test whether a future Rovo release changes how *Start work* treats agent instructions.
