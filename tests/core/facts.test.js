@@ -116,6 +116,7 @@ describe('matching a figure on another ticket', async () => {
     expect(containsFact('Ticket 1845 closed.', f)).toBe(false);
     expect(searchWords('18:45 UTC')).toBe('18 45 UTC');
     expect(searchWords('$12,000')).toBe('12 000');
+    expect(searchWords('45-minute')).toBe('45-minute');
   });
 });
 

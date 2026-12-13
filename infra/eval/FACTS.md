@@ -18,6 +18,16 @@ Sources used: each ticket's original request and criteria (no comments or attach
 
 One false alarm in the first run (HOLD-10 flagged its own key) was fixed by treating the ticket's own key as known.
 
+## Where did a figure come from? (Dec 12)
+
+For each flagged figure (up to 5 per ticket), Claimcheck now searches the same project for another ticket with the very same figure and shows "Also appears on HOLD-7". Jira's text search finds candidates; Claimcheck then reads each one and keeps it only if it holds the same figure (same unit, time zone, year), so "18:45 UTC" never matches "18:45 PST". Only ticket keys are kept.
+
+On the live site:
+
+- **HOLD-1** wrote "approx. 45-minute total checkout outage". Nothing on HOLD-1 says 45 minutes; HOLD-7's description does ("a 45-minute outage for checkout"), and so does its word-for-word copy HOLD-19. This copy was missed at first because "45-minute" with a hyphen wasn't read as a figure; fixed, with a test on the real wording.
+- HOLD-1's times (18:45, 19:30 UTC) and HOLD-19's ten timestamps appear on no other ticket in the project: invented, not copied. Claimcheck shows no "also appears" for them.
+- HOLD-1's copied root cause (connection pool exhaustion from HOLD-7) is wording, not a figure, so this search can't see it. The agent's own comment names HOLD-7, which is flagged as a ticket key not on HOLD-1.
+
 ## Limits
 
 - It checks that a figure came from somewhere on the ticket, not that it is right; a figure copied correctly from a comment passes.

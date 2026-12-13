@@ -84,7 +84,7 @@ vi.mock('../../src/backend/services/jira.js', () => {
         db.lastSearch = jql;
         const words = (jql.match(/text ~ "\\"(.+?)\\""/) || [])[1];
         const self = (jql.match(/key != "([^"]+)"/) || [])[1];
-        const flat = (x) => JSON.stringify(x).replace(/[^A-Za-z0-9.]+/g, ' ');
+        const flat = (x) => JSON.stringify(x).replace(/[^A-Za-z0-9.-]+/g, ' ');
         return [...db.issues.entries()].filter(([k, i]) => k !== self && words && flat(i.fields.description).includes(words)).map(([k]) => k);
       },
       setIssueProperty: async (key, propertyKey, value) => { db.props.set(`${key}/${propertyKey}`, value); },

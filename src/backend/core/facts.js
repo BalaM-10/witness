@@ -204,7 +204,10 @@ export function containsFact(text, fact) {
   return specificsIn(text).some((f) => f.key === fact.key || (f.kind === 'date' && fact.kind === 'date' && f.key.startsWith(`${fact.key}-`)));
 }
 
-/** Words to search Jira's text index for a figure ("18:45 UTC" → "18 45 UTC"). */
+/**
+ * Words to search Jira's text index for a figure. Jira splits "18:45" into
+ * "18 45" but keeps "45-minute" as one word (checked on a live site, Dec 12).
+ */
 export function searchWords(value) {
-  return String(value || '').replace(/[^A-Za-z0-9.]+/g, ' ').replace(/\.(?=\s|$)/g, '').trim();
+  return String(value || '').replace(/[^A-Za-z0-9.-]+/g, ' ').replace(/\.(?=\s|$)/g, '').replace(/(^|\s)-+|-+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
 }

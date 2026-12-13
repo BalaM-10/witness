@@ -63,7 +63,7 @@ The app is deployed to Forge production for the pilot; it has no outside users y
 
 ### Figures the agent made up
 
-Claimcheck lists specifics the agent added (times, dates, ticket keys, amounts, counts) that appear nowhere on the ticket, and fields it changed that no criterion asked for. On the held-out tickets it caught the timeline HOLD-1 copied from HOLD-7, an invented timeline on HOLD-19 and invented vendor prices on HOLD-8. A ticket with such figures goes to a person even when every criterion passed. Details: [infra/eval/FACTS.md](infra/eval/FACTS.md).
+Claimcheck lists specifics the agent added (times, dates, ticket keys, amounts, counts) that appear nowhere on the ticket, and fields it changed that no criterion asked for. On the held-out tickets it caught the timeline HOLD-1 copied from HOLD-7, an invented timeline on HOLD-19 and invented vendor prices on HOLD-8. A ticket with such figures goes to a person even when every criterion passed. For each figure Claimcheck also searches the project, so a copy from the wrong ticket shows as "also appears on HOLD-7" (HOLD-1's "45-minute" outage came from HOLD-7). Details: [infra/eval/FACTS.md](infra/eval/FACTS.md).
 
 ### Can the agent check itself?
 
