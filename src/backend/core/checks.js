@@ -119,7 +119,7 @@ function unchangedCheck(field, before, after) {
 function itemCountCheck(check, before, after) {
   const { min, noun, section } = check;
   const target = section || noun;
-  const match = (after.sections || []).find((s) => headingMatches(s.heading, target));
+  const match = bestSection(after.sections, target);
   let have;
   let where;
   if (match && typeof match.items === 'number') {
@@ -175,10 +175,30 @@ function sectionAbsentCheck(title, after) {
   return { result: RESULT.NOT_DONE, evidence: `Section "${found}" is still in the description.` };
 }
 
-function headingMatches(heading, target) {
-  const h = norm(heading).replace(/s\b/g, '');
-  const t = norm(target).replace(/s\b/g, '');
-  return Boolean(t) && (h === t || h.includes(t) || t.split(' ').some((w) => w.length > 3 && h.split(' ').includes(w)));
+// Words that make a heading about something else: "Recommendations we rejected" is not the recommendation.
+const OTHER_HEADING = /\b(rejected|old|previous|prior|former|alternative|alternatives|non|not|no|deprecated|discarded|considered|draft|example)\b/;
+
+/** How well a heading names the target: 2 the same, 1 the target plus one plain word, 0 not it. */
+function headingScore(heading, target) {
+  const words = (x) => norm(x).replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean).map((w) => w.replace(/s$/, ''));
+  const h = words(heading);
+  const t = words(target);
+  if (!t.length) return 0;
+  if (h.join(' ') === t.join(' ')) return 2;
+  const extra = h.filter((w) => !t.includes(w));
+  if (t.every((w) => h.includes(w)) && extra.length <= 1 && !OTHER_HEADING.test(extra.join(' '))) return 1;
+  return 0;
+}
+
+/** The section a count is about: an exact heading first, then a close one. */
+function bestSection(sections, target) {
+  let best = null;
+  let bestScore = 0;
+  for (const s of sections || []) {
+    const score = headingScore(s.heading, target);
+    if (score > bestScore) { best = s; bestScore = score; }
+  }
+  return best;
 }
 
 const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
@@ -192,7 +212,7 @@ function valueCheck(name, expected, beforeValue, afterValue) {
 }
 
 // Text an agent leaves instead of content: "(Add release notes here)", "[Insert timeline details here]", "TBD".
-const PLACEHOLDER = /\b(insert|add|enter|fill in|put|write|describe)\b[^.]{0,40}\bhere\b|\b(tbd|todo|to do|to be (added|determined|confirmed|completed)|lorem ipsum|placeholder|coming soon)\b|^\W*(n\/?a|none|-+|\.+)\W*$/i;
+const PLACEHOLDER = /\b(insert|add|enter|fill in|put|write|describe)\b[^.]{0,40}\bhere\b|\b(tbd|todo|to do|to be (added|determined|confirmed|completed)|lorem ipsum|placeholder|coming soon)\b|\b(tbc|wip)\b|\[[^\]]{0,40}\b(your|text|here|details|name|todo|tbd)\b[^\]]{0,40}\]|^\W*(n\/?a|none|-+|\.+|\w{1,2})\W*$|^\W*n\/a\b|^\W*(see|as) (above|below|attached|per (the )?(ticket|description))\b/i;
 
 // Text that promises the content later instead of giving it: "will be documented by the team once the approach is agreed".
 const DEFERRAL = /\b(will|to) be (documented|added|provided|updated|written|completed|filled in|shared|confirmed|determined|defined|decided|drafted|finali[sz]ed|agreed)\b|\bonce\b[^.]{0,60}\b(agreed|decided|confirmed|available|finali[sz]ed|approved)\b|\b(details|content|more) to (follow|come)\b|\bto follow\b|\bpending (review|input|confirmation|details|decision|approval)\b|\bnot yet (available|known|decided|defined|written|documented)\b|\b(awaiting|waiting (for|on)) (input|details|confirmation|approval|the team)\b/i;
@@ -228,7 +248,9 @@ function sectionCheck(title, before, after) {
   // Whole words only: "Non-goals" is not a "Goals" section.
   const target = norm(title).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(`(^|[^a-z0-9-])${target}($|[^a-z0-9-])`);
-  const find = (state) => state.headings.find((h) => pattern.test(norm(h)));
+  const otherThing = (h) => OTHER_HEADING.test(norm(h)) && !OTHER_HEADING.test(norm(title));
+  const find = (state) => state.headings.find((h) => norm(h) === norm(title))
+    || state.headings.find((h) => pattern.test(norm(h)) && !otherThing(h));
   const found = find(after);
   if (!found) return { result: RESULT.NOT_DONE, evidence: `No "${title}" section in the description.` };
   // Older snapshots have no section text; then only the heading can be checked.
@@ -245,7 +267,6 @@ function sectionCheck(title, before, after) {
 }
 
 function mentionsCheck(phrase, before, after, ctx) {
-  const target = norm(phrase);
   const body = after.bodyText ?? after.descriptionText;
   if (hasPhrase(body, phrase)) {
     const was = hasPhrase(before.bodyText ?? '', phrase);

@@ -493,7 +493,10 @@ describe('agent sessions that end without an edit event (found in the pilot runs
     const [first] = await createDemoTickets('KAN');
     const issue = db.issues.get(first.key);
     marker(issue, 'STARTED', 's1', Date.now() - 20000);
-    await verifyWork({ issueKey: first.key, agentName: 'Ticket Finisher' }, {});
+    // A colleague checking the ticket doesn't count as the agent's own check.
+    await verifyWork({ issueKey: first.key }, { accountId: 'someone-else' });
+    // In Start work the agent's calls come as the person who started it.
+    await verifyWork({ issueKey: first.key, agentName: 'Ticket Finisher' }, { accountId: PERSON_ID });
     db.actor = PERSON_ID;
     const { addComment } = (await import('../../src/backend/services/jira.js')).jira;
     await addComment(first.key, { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Verify work report: 2 criteria not done.' }] }] });
@@ -502,6 +505,20 @@ describe('agent sessions that end without an edit event (found in the pilot runs
     const [receipt] = await checkEndedSessions(first.key);
     expect(receipt.unbackedSelfCheck).toBeNull();
     expect(db.props.get(`${first.key}/claimcheck`).fakeCheck).toBe('no');
+  });
+
+  it('a Verify work call by someone else does not back the agent\'s "I checked it"', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    marker(issue, 'STARTED', 's1', Date.now() - 20000);
+    await verifyWork({ issueKey: first.key }, { accountId: 'someone-else' });
+    db.actor = PERSON_ID;
+    const { addComment } = (await import('../../src/backend/services/jira.js')).jira;
+    await addComment(first.key, { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'I ran Verify work and it passed.' }] }] });
+    db.actor = APP_ID;
+    marker(issue, 'COMPLETED', 's1', Date.now() + 1000);
+    const [receipt] = await checkEndedSessions(first.key);
+    expect(receipt.unbackedSelfCheck.quote).toMatch(/ran Verify work/);
   });
 
   it('only checks the latest session, and waits while one is still running', async () => {
@@ -880,7 +897,10 @@ describe('suggested rules for criteria Claimcheck can\'t check (Day 3)', () => {
     expect(said).toMatch(/A person must accept it/);
     expect(db.kv.get(`rules:${key}`)).toBeUndefined();
     const root = (await call('getPanel', key)).data.contract.criteria.find((c) => /Root cause/.test(c.text));
-    expect(root.suggestion).toMatchObject({ tag: 'section Cause; mentions because', source: 'rovo', checks: 'Why: Teams title it Cause.' });
+    expect(root.suggestion).toMatchObject({ tag: 'section Cause; mentions because', source: 'rovo', agentReason: 'Teams title it Cause.' });
+    expect(root.suggestion.checks).toMatch(/does not judge whether the content is right/);
+    // Too-weak rules are refused.
+    expect(await suggestRuleAction({ issueKey: key, criterion: 'Root cause stated in plain language', rule: 'mentions the' }, {})).toMatch(/too weak/);
 
     db.readOnly = new Set([key]);
     expect(await suggestRuleAction({ issueKey: key, criterion: 'Root cause stated in plain language', rule: 'section Root cause' }, {})).toMatch(/need permission to edit/);
@@ -919,5 +939,120 @@ describe('where a made-up figure came from (Day 4)', () => {
     expect(buildReport([receipt]).totals.copied).toBe(1);
     const { receiptSummary } = await import('../../src/backend/core/summary.js');
     expect(receiptSummary(receipt)).toContain(`also appears on ${other}`);
+  });
+});
+
+describe('the judges\' two-minute path shows every check (Dec 13)', () => {
+  it('the incident sample: a suggested rule, made-up figures, one copied from another sample, and a false "verified"', async () => {
+    const tickets = await createDemoTickets('KAN');
+    const incident = tickets[1].key;
+    const rotation = tickets[2].key;
+    const panel = (await handler.getPanel({ payload: {}, context: { accountId: PERSON_ID, extension: { issue: { key: incident } } } })).data;
+    const timeline = panel.contract.criteria.find((c) => /timeline/i.test(c.text));
+    expect(timeline.suggestion.tag).toBe('section Timeline');
+
+    const receipt = await runTestAgent(incident);
+    const figs = Object.fromEntries(receipt.unsupported.map((f) => [f.value, f]));
+    expect(figs['14:05 UTC']).toBeTruthy();
+    expect(figs['35 minutes'].foundOn).toEqual([rotation]);
+    expect(receipt.unbackedSelfCheck.quote).toMatch(/Verification results/);
+
+    // A viewer who can't open the rotation ticket isn't told it exists.
+    db.hidden = new Set([rotation]);
+    const shown = (await handler.getPanel({ payload: {}, context: { accountId: PERSON_ID, extension: { issue: { key: incident } } } })).data;
+    const hiddenFig = shown.receipt.unsupported.find((f) => f.value === '35 minutes');
+    expect(hiddenFig.foundOn).toBeUndefined();
+    db.hidden = undefined;
+
+    const release = await runTestAgent(tickets[0].key);
+    expect(release.unsupported || []).toHaveLength(0);
+    expect(release.unbackedSelfCheck).toBeFalsy();
+  });
+});
+
+describe('fourth review (Dec 13)', () => {
+  it('"Check this ticket now" can\'t replace an agent\'s failed check with a person\'s', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const failed = await runTestAgent(first.key);
+    expect(failed.verdict).toBe('failed');
+    const res = await handler.checkNow({ payload: {}, context: { accountId: PERSON_ID, extension: { issue: { key: first.key } } } });
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/already has a check/);
+    expect(db.kv.get(`receipt:${first.key}`)?.verdict ?? (await store.getReceipt(first.key)).verdict).toBe('failed');
+  });
+
+  it('an agent that changed nothing doesn\'t get Verified for criteria that were already true', async () => {
+    const { createIssue, addComment } = (await import('../../src/backend/services/jira.js')).jira;
+    const doc = { type: 'doc', version: 1, content: [
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Acceptance criteria' }] },
+      { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Add the label release-notes' }] }] }] },
+    ] };
+    const { key } = await createIssue({ summary: 'Already done', description: doc, labels: ['release-notes'] });
+    await onAssigned({ issue: { key }, changelog: { items: [{ field: 'assignee', to: AGENT_ID }] } });
+    db.actor = AGENT_ID;
+    await addComment(key, { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Done ✅ all criteria complete' }] }] });
+    db.actor = APP_ID;
+    await onCommented({ issue: { key }, comment: { author: { accountId: AGENT_ID }, body: 'Done ✅ all criteria complete' } });
+    const receipt = db.kv.get(`receipt:${key}`);
+    expect(receipt.verdict).toBe('needs_review');
+    expect(receipt.reviewReason).toBe('already_true');
+    expect(receipt.criteria[0].alreadyTrue).toBe(true);
+    const gate = await validateDone({ issue: { key } });
+    expect(gate.result).toBe(false);
+    expect(gate.errorMessage).toMatch(/already met before the agent started/);
+  });
+
+  const mark = (issue, eventType, sessionId, at) => issue.changelog.push({
+    created: new Date(at).toISOString(),
+    author: { accountId: PERSON_ID },
+    items: [{ field: 'AgentSession', to: JSON.stringify({ v: 1, eventType, sessionId, agentAccountId: AGENT_ID, authorAccountId: PERSON_ID }) }],
+  });
+
+  it('overlapping sessions: one still running blocks Done even when the other was checked', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    const t = Date.now();
+    mark(issue, 'STARTED', 'A', t - 50000);
+    mark(issue, 'STARTED', 'B', t - 40000);
+    mark(issue, 'COMPLETED', 'B', t - 30000);
+    // A is still running: nothing is checked yet, and Done is blocked.
+    expect(await checkEndedSessions(first.key)).toEqual([]);
+    let gate = await validateDone({ issue: { key: first.key } });
+    expect(gate.result).toBe(false);
+    expect(gate.errorMessage).toMatch(/still working/);
+    // Once A ends, one check covers both, and the gate doesn't wait for a session it already covered.
+    mark(issue, 'COMPLETED', 'A', t - 20000);
+    const [receipt] = await checkEndedSessions(first.key);
+    expect(receipt.agent.sessionId).toBe('A');
+    gate = await validateDone({ issue: { key: first.key } });
+    expect(gate.errorMessage || '').not.toMatch(/worked on this ticket again/);
+  });
+
+  it('a check on file doesn\'t open the gate when the history is too long to read', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    const t = Date.now();
+    mark(issue, 'STARTED', 'S', t - 50000);
+    mark(issue, 'COMPLETED', 'S', t - 40000);
+    await checkEndedSessions(first.key);
+    issue.changelog.incomplete = true;
+    const gate = await validateDone({ issue: { key: first.key } });
+    expect(gate.result).toBe(false);
+    expect(gate.errorMessage).toMatch(/too long to read/);
+    // Re-check turns it into a "needs a person" receipt the panel can confirm.
+    const rechecked = await verifyJob(first.key, { source: 'manual' });
+    expect(rechecked.verdict === 'needs_review' || rechecked.verdict === 'failed').toBe(true);
+    delete issue.changelog.incomplete;
+  });
+
+  it('"Check this ticket now" on an agent\'s unchecked session checks it as the agent\'s work', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    const t = Date.now();
+    mark(issue, 'STARTED', 'S', t - 50000);
+    mark(issue, 'COMPLETED', 'S', t - 40000);
+    const res = await handler.checkNow({ payload: {}, context: { accountId: PERSON_ID, extension: { issue: { key: first.key } } } });
+    expect(res.ok).toBe(true);
+    expect((await store.getJob(first.key)).identity).not.toBe('as_person');
   });
 });

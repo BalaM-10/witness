@@ -15,7 +15,7 @@ const TIME_UNITS = 'ms|milliseconds?|s|secs?|seconds?|mins?|minutes?|hrs?|hours?
 const COUNT_UNITS = 'users?|merchants?|customers?|requests?|transactions?|orders?|errors?|developers?|engineers?|seats?|employees?|services?|tickets?|instances?|calls?|people|accounts?|incidents?|rps|qps|gb|tb|mb';
 const SCALE_UNITS = 'k|m|bn|million|billion|thousand';
 const UNIT = `(%|percent|${SCALE_UNITS}|${TIME_UNITS}|${COUNT_UNITS})`;
-const WORD_NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90, hundred: 100 };
+const WORD_NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100 };
 const TZ = '(utc|gmt|[a-z]{1,2}[sd]t|cet|ist)';
 
 /** What a unit is, so "$100" is never backed by "100 days". */
@@ -30,6 +30,10 @@ function family(unit, money) {
 }
 const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, bn: 1e9, billion: 1e9 };
 
+const TENS = 'twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety';
+const ONES = 'one|two|three|four|five|six|seven|eight|nine';
+const TECH_NAMES = 'utf|sha|md|http|https|gpt|iso|iec|rfc|cve|cwe|aes|rsa|tls|ssl|ipv|pep|es|ecma|ieee|ansi|fips|pci|soc|nist|owasp|x|h|ddr|usb|wpa|oauth|llama|gemini|python|node|java|log4j|win|ios|android|windows';
+
 const PATTERNS = [
   // 18:40, 9:05 UTC, 9am, 9:30 pm
   { kind: 'time', re: new RegExp(`\\b([01]?\\d|2[0-3]):([0-5]\\d)(?:\\s?(am|pm))?(?:\\s?${TZ})?\\b`, 'gi'), key: (m) => timeKey(m[1], m[2], m[3], m[4]) },
@@ -41,9 +45,13 @@ const PATTERNS = [
   // 10 December (2026)
   { kind: 'date', re: new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH}\\b(?:,?\\s+(\\d{4}))?`, 'gi'), key: (m) => `d${MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1}-${+m[1]}${m[3] ? `-${m[3]}` : ''}` },
   // PAY-123
+  // Names of standards and versions, not figures or tickets: UTF-8, SHA-256, HTTP-500, GPT-4, ISO-8601, CVE-2024-1234.
+  { kind: 'skip', re: new RegExp(`\\b(?:${TECH_NAMES})-?\\d+(?:[-.]\\d+)*\\b`, 'gi'), key: () => 'skip' },
   { kind: 'ticket', re: /\b([A-Z][A-Z0-9]{1,9}-\d+)\b/g, key: (m) => `k${m[1]}` },
-  // three hours, fifteen percent
-  { kind: 'number', re: new RegExp(`\\b(${Object.keys(WORD_NUMBERS).join('|')})(?:\\s+|-)${UNIT}(?![a-z0-9])`, 'gi'), key: (m) => `n${WORD_NUMBERS[m[1].toLowerCase()]}|${family(m[2])}` },
+  // forty-five merchants, twenty one days
+  { kind: 'number', re: new RegExp(`\\b(${TENS})(?:\\s+|-)(${ONES})(?:\\s+|-)${UNIT}(?![a-z0-9])`, 'gi'), key: (m) => `n${WORD_NUMBERS[m[1].toLowerCase()] + WORD_NUMBERS[m[2].toLowerCase()]}|${family(m[3])}` },
+  // three hours, fifteen percent (not the "five" in "forty-five")
+  { kind: 'number', re: new RegExp(`(?<!(?:${TENS})[- ])\\b(${Object.keys(WORD_NUMBERS).join('|')})(?:\\s+|-)${UNIT}(?![a-z0-9])`, 'gi'), key: (m) => `n${WORD_NUMBERS[m[1].toLowerCase()]}|${family(m[2])}` },
   // $12,000 · 2.5M · 45 minutes · 3.2% · 150 developers
   { kind: 'number', re: new RegExp(`(\\$|€|£)?\\b(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)(?:\\s?-?\\s?${UNIT})?(?![a-z0-9])`, 'gi'), key: numberKey },
 ];
@@ -84,6 +92,7 @@ export function specificsIn(text, { withSpans = false } = {}) {
       const k = key(m);
       if (!k) continue;
       taken.push([start, end]);
+      if (kind === 'skip') continue;
       if (seen.has(k)) continue;
       seen.add(k);
       out.push({ kind, value: m[0].trim(), key: k });

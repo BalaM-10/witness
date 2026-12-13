@@ -103,3 +103,21 @@ describe('the Done gate fails closed', () => {
     expect((await validateDone({})).result).toBe(false);
   });
 });
+
+describe('open-source scan follow-ups (Dec 13)', () => {
+  it('a person\'s answer survives the ticket being re-ranked or moved to another sprint', () => {
+    const before = state('Runbook v1', { fields: { rank: '0|i0001:', sprint: 'Sprint 4', 'story points': '3' } });
+    const ranked = state('Runbook v1', { fields: { rank: '0|i0009:', sprint: 'Sprint 5', 'story points': '3' } });
+    const pointed = state('Runbook v1', { fields: { rank: '0|i0001:', sprint: 'Sprint 4', 'story points': '5' } });
+    expect(basisOf(ranked)).toBe(basisOf(before));
+    expect(basisOf(pointed)).not.toBe(basisOf(before));
+  });
+
+  it('a pasted wall of text is read quickly', async () => {
+    const { suggestRule } = await import('../../src/backend/core/suggest.js');
+    const t = Date.now();
+    suggestRule('(((('.repeat(5000));
+    inferCheck('set priority to '.repeat(2000));
+    expect(Date.now() - t).toBeLessThan(200);
+  });
+});

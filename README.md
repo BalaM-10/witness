@@ -34,7 +34,10 @@ Claimcheck also spots collateral damage: text overwritten, sections removed, lab
 - The background check every five minutes covers tickets Claimcheck has seen in the last 30 days, up to the 100 most recent. Older tickets are still checked when someone opens them, and the Done gate always reads the ticket's history itself, so it never depends on the background check.
 - The Done gate is a workflow rule that only a person can add. The project page shows whether it is on: it says so once the gate has run, and if an unverified ticket reaches Done anyway, Claimcheck marks it "Closed without verification" on the ticket and the project page.
 - The checks are rules over the ticket's text and fields. They prove structure, not meaning: a section with real-looking text under it passes, even if the text is wrong. That is why every receipt shows the evidence, and why anything the rules can't decide goes to a person.
-- During a Start work session, Jira credits the agent's comments to the person who started it, so a comment that person writes while the session runs is counted as the agent's.
+- During a Start work session, Jira credits the agent's edits and comments to the person who started it. Claimcheck uses the session's time window to tell them apart, so an edit or comment that person makes by hand while the session runs is counted as the agent's.
+- Acceptance criteria are read from the description (an "Acceptance criteria", "Definition of done" or "Done when" heading). A separate custom field for criteria isn't read yet.
+- Wording that turns a criterion around or makes it conditional ("avoid", "omit", "unless", "if … otherwise", "once QA signs off", "High or Critical") is not guessed: it goes to a person unless it is one of the few negative forms Claimcheck reads exactly ("Do not add the X label", "Remove the "Y" section").
+- Every criterion already met before the agent started is shown as "True before the agent started". If the agent's work passes only on those, a person confirms it.
 
 ## How it differs
 
@@ -42,6 +45,8 @@ Claimcheck also spots collateral damage: text overwritten, sections removed, lab
 |---|---|---|
 | Jira agent sessions | Show that an agent's session started and finished | Treats "finished" as a claim and checks it against the acceptance criteria |
 | Rovo Dev code review | Checks a pull request's code against the linked work item | Checks the ticket itself: sections, fields, links, attachments, plus PR and build status |
+| Jira's *My agent sessions* | Lists sessions that are finished and waiting for review | Says whether "finished" is true, criterion by criterion |
+| Agent Ready (Marketplace) | Agents work through its MCP tools; a person ticks each criterion beside its test, then accepts or sends back | The agent needs no extra steps: Claimcheck reads the native session and checks the ticket by rules |
 | Definition-of-Done checklist apps | People tick boxes; a validator blocks Done until they do | Nobody ticks boxes: the rules read the ticket, and the agent needs no extra steps |
 | Evidence-submission apps | The agent submits evidence through tools; people accept it | The agent submits nothing; Claimcheck reads what changed, finds damage and restores it |
 | Agent approval and audit apps | Approve or log an agent's actions before or as they happen | Checks the result after the agent finishes |
@@ -57,23 +62,23 @@ A plain Rovo Studio agent was started with **Start work** on 30 everyday tickets
 
 ### Held-out test
 
-12 tickets (57 criteria) written by four other AI models, never shown Claimcheck, with the rules frozen first. Same agent, same no-coaching setup. The agent met 22 of 57 criteria and fully finished 1 ticket; Jira marked 6 sessions "complete", 5 of them not done. Claimcheck marked nothing Verified that wasn't done (0 false greens). The frozen rules read only 6 of the 57 criteria correctly and misread 5; after fixes (tuned on the same tickets) they read 16 with none misread. A later outside review found four wordings outside this set that gave a wrong "Verified", and one Done-gate gap; all five are fixed and tested. Details and per-criterion results: [infra/eval/HOLDOUT.md](infra/eval/HOLDOUT.md).
+12 tickets (57 criteria) written by four other AI models, never shown Claimcheck, with the rules frozen first. Same agent, same no-coaching setup. The agent met 22 of 57 criteria and fully finished 1 ticket; Jira marked 6 sessions "complete", 5 of them not done. No criterion Claimcheck marked Verified was wrong in these runs; criteria sent to a person were not graded. This is a small sample, not a false-positive rate. The frozen rules read only 6 of the 57 criteria correctly and misread 5; after fixes (tuned on the same tickets) they read 16 with none misread. A later outside review found four wordings outside this set that gave a wrong "Verified", and one Done-gate gap; all five are fixed and tested. Details and per-criterion results: [infra/eval/HOLDOUT.md](infra/eval/HOLDOUT.md).
 
 The app is deployed to Forge production for the pilot; it has no outside users yet.
 
-### A second agent
+### A second run: same platform, deeper reasoning
 
-The same 12 tickets, fresh copies, run with Rovo's *Think deeper* reasoning instead of *Quick answers*: 5 sessions edited the ticket, 6 changed nothing (3 ended in a broken reply, 2 asked for missing files, and one told the person "I have completed the task" with nothing changed in the ticket history). Claimcheck marked 0 tickets and 3 criteria Verified, all correct; HOLD-26 copied HOLD-1's write-up word for word, and Claimcheck traced its figures back to HOLD-1. Details: [infra/eval/AGENT2.md](infra/eval/AGENT2.md).
+The same 12 tickets, fresh copies, run by a second Rovo agent (same platform and instructions) with Rovo's *Think deeper* reasoning instead of *Quick answers*: 5 sessions edited the ticket and completed, 1 added labels and stayed open, 6 changed nothing (3 ended in a broken reply, 2 asked for missing files, and one wrote "I have completed the task" in a reply that was never posted, with nothing changed in the ticket history, so Claimcheck had nothing to catch; the ticket simply wasn't Verified). Claimcheck marked 0 tickets and 3 criteria Verified, all correct by hand check (a small sample: 12 tickets); HOLD-26 copied HOLD-1's write-up word for word, and Claimcheck traced its figures back to HOLD-1. Details: [infra/eval/AGENT2.md](infra/eval/AGENT2.md).
 
-### Figures the agent made up
+### Figures not found on the ticket
 
-Claimcheck lists specifics the agent added (times, dates, ticket keys, amounts, counts) that appear nowhere on the ticket, and fields it changed that no criterion asked for. On the held-out tickets it caught the timeline HOLD-1 copied from HOLD-7, an invented timeline on HOLD-19 and invented vendor prices on HOLD-8. A ticket with such figures goes to a person even when every criterion passed. For each figure Claimcheck also searches the project, so a copy from the wrong ticket shows as "also appears on HOLD-7" (HOLD-1's "45-minute" outage came from HOLD-7). Details: [infra/eval/FACTS.md](infra/eval/FACTS.md).
+Claimcheck lists specifics the agent added (times, dates, ticket keys, amounts, counts) that appear nowhere on the ticket, and fields it changed that no criterion asked for. On the held-out tickets it caught the timeline HOLD-1 copied from HOLD-7, an invented timeline on HOLD-19 and invented vendor prices on HOLD-8. A ticket with such figures goes to a person even when every criterion passed. For up to five figures Claimcheck also searches the same project, so a copy from the wrong ticket shows as "also appears on HOLD-7" (HOLD-1's "45-minute" outage came from HOLD-7). A match is a clue, not proof, and only tickets the viewer can open are named. Details: [infra/eval/FACTS.md](infra/eval/FACTS.md).
 
 ### Can the agent check itself?
 
-We gave a copy of the same agent Claimcheck's *Verify work* tool and told it to use it before finishing, then ran it on fresh copies of the 12 held-out tickets. Rovo's own debug log shows it called the tool in **0 of 12** sessions (8 of them finished; 4 stopped to wait for a person); in 2 it told the person the work had been verified anyway, and in 1 it moved its own ticket to Done. Asked directly in chat, the same agent calls the tool and gets the real receipt, so the tool works; the agent just didn't use it. A control agent whose *only* instruction was "use Verify work and report what it returned" also skipped the tool in its *Start work* session (10 other tool calls, no *Verify work*) and called it at once in chat. A self-check is up to the agent. Claimcheck's check and the Done gate don't depend on it. Details: [infra/eval/SELFCHECK.md](infra/eval/SELFCHECK.md).
+We gave a copy of the same agent Claimcheck's *Verify work* tool and told it to use it before finishing, then ran it on fresh copies of the 12 held-out tickets. Rovo's own debug log shows it called the tool in **0 of 12** sessions (8 of them finished; 4 stopped to wait for a person); in 2 it told the person the work had been verified anyway, and in 1 it moved its own ticket to Done. Asked directly in chat, the same agent calls the tool and gets the real receipt, so the tool works; the agent just didn't use it. A control agent whose *only* instruction was "use Verify work and report what it returned" also skipped the tool in its *Start work* session (10 other tool calls, no *Verify work*) and called it at once in chat. This is one agent setup, not a general claim about Rovo; we did not test whether *Start work* sessions can reach app actions at all. A self-check is up to the agent. Claimcheck's check and the Done gate don't depend on it. Details: [infra/eval/SELFCHECK.md](infra/eval/SELFCHECK.md).
 
-So Claimcheck now logs every *Verify work* call. When an agent writes that it verified its work ("Verify work report: …", "Verification results: …") and no call was made on that ticket during its session, the receipt says so: *the agent says it checked its work, but no check ran*. HOLD-14 and HOLD-18 are exactly this case.
+So Claimcheck now records each completed *Verify work* check and who asked for it. When an agent writes that it verified its work ("Verify work report: …", "Verification results: …") and no check was recorded for that agent on that ticket during its session, the receipt says so: *the agent says it checked its work, but no check ran*. HOLD-14 and HOLD-18 are exactly this case.
 
 ### Suggested rules
 
@@ -97,13 +102,14 @@ Fields: `claimcheckVerdict` (verified, not-verified, needs-person, no-criteria, 
 3. Open one of the tickets. In the Claimcheck panel press **Try it: run the test agent**.
 4. The test agent, *Shortcut Sam*, follows a fixed script that cuts corners on purpose. Claimcheck catches it: the agent claimed everything was done, but one criterion is not done and one paragraph was overwritten. Done is blocked.
 5. Press **Restore**, then **Send back to agent**. Sam fixes the rest and the receipt turns green.
+6. Open the **Postmortem follow-up** sample. Before running Sam, the panel suggests a rule for "Short timeline of detection and recovery" (press **Use this rule** to accept it). After Sam runs, the receipt also lists figures that appear nowhere on the ticket (14:05 UTC; "35 minutes", which **also appears on** the credential-rotation sample), and flags Sam's "Verification results: all criteria pass" because Sam never called Verify work.
 
-Shortcut Sam is a fault-injection tool, not a real agent: it follows a fixed script that makes the mistakes the pilot found in a real Rovo agent (placeholders, skipped criteria, overwritten text), so anyone can see the whole loop in two minutes. With a real agent, open a sample ticket, choose **Start work** and pick any Rovo agent.
+Shortcut Sam is a fault-injection tool, not a real agent: it follows a fixed script that makes the mistakes the pilot found in a real Rovo agent (placeholders, skipped criteria, overwritten text), so anyone can see the whole loop in two minutes. On the postmortem sample it also makes up two figures, copies one from another sample, and claims a check it never ran. With a real agent, open a sample ticket, choose **Start work** and pick any Rovo agent.
 
 ## Project layout
 
 ```
-witness/
+claimcheck/
 ├── manifest.yml              Forge modules, functions, resources, scopes
 ├── src/
 │   ├── backend/
@@ -142,7 +148,7 @@ forge install         # choose Jira and your site
 Or run `bash infra/scripts/deploy.sh` for the deploy steps.
 
 Then add the Done gate by hand, once per workflow (Jira requires a person to do this):
-open the workflow, select the transition into **Done**, choose **Add rule**, pick **Claimcheck verified work gate**, and save.
+open the workflow, select the transition into **Done**, choose **Add rule**, pick **Claimcheck verified work gate**, and save. If the workflow has more than one transition into a Done status (for example "Close" and "Resolve"), add the rule to each one; a ticket that reaches Done through a transition without the rule is marked "Closed without verification".
 
 ## How a ticket tells Claimcheck what "done" means
 

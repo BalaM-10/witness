@@ -75,7 +75,7 @@ function cleanText(value) {
  */
 // Wording that turns a criterion around or makes it conditional. A rule that
 // doesn't understand it would read the criterion backwards, so it goes to a person.
-const NEGATION = /\b(not|never|no|don'?t|doesn'?t|isn'?t|aren'?t|won'?t|shouldn'?t|mustn'?t|cannot|can'?t|without|unless|except|instead of|only if|provided that|as long as|until)\b|\bn't\b/i;
+const NEGATION = /\b(not|never|no|none|don'?t|doesn'?t|isn'?t|aren'?t|won'?t|shouldn'?t|mustn'?t|cannot|can'?t|without|unless|except|excluding|exclude[sd]?|avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|omit(?:s|ted|ting)?|leave out|left out|stop(?:s|ped)? (?:using|adding|applying)|removed?|delete[sd]?|deleting|drop(?:s|ped)?|gone|instead of|only if|provided that|as long as|until|if|otherwise|else|once|whenever|in case|depending on)\b|\bn't\b/i;
 const NEGATION_AWARE = new Set(['label_absent', 'unchanged', 'not_mentions', 'section_absent']);
 
 /** Rules that read "do not", "never", "remove" correctly. */
@@ -95,7 +95,8 @@ function negativeRule(value) {
 const isNegationAware = (check) => NEGATION_AWARE.has(check?.type) || (check?.type === 'all' && (check.parts || []).some(isNegationAware));
 
 export function inferCheck(raw) {
-  const value = raw.trim();
+  // Criteria are a line or two; a cap keeps a pasted wall of text from slowing the patterns down.
+  const value = String(raw || '').slice(0, 1000).trim();
   const tag = value.match(/\[check:\s*([^\]]+)\]/i);
   if (tag) return tagCheck(tag[1].trim());
   if (/\bpriority\b.*\b(at least|at most|or higher|or lower|or above|or below)\b/i.test(value)) return { type: 'unknown', about: 'priority' };
@@ -104,6 +105,12 @@ export function inferCheck(raw) {
   const check = readRule(value);
   if (check.type !== 'unknown' && NEGATION.test(value) && !isNegationAware(check)) {
     return { type: 'unknown', about: 'negation' };
+  }
+  // "High or Critical", "In Review or Done": either answer may be right, so a person decides.
+  const FIELD_TYPES = ['priority', 'status', 'field', 'label'];
+  const setsAField = FIELD_TYPES.includes(check.type) || (check.type === 'all' && check.parts.some((p) => FIELD_TYPES.includes(p.type)));
+  if (setsAField && /\bor\b/i.test(value.replace(/["'`“‘][^"'`”’]*["'`”’]/g, ' '))) {
+    return { type: 'unknown', about: 'alternatives' };
   }
   return check;
 }
@@ -328,7 +335,7 @@ export function applyRuleEdits(contract, edits) {
       const edit = edits[criterionKey(c)];
       if (edit === undefined || edit === null) return c;
       const tag = typeof edit === 'string' ? edit : edit.tag;
-      return { ...c, check: tagCheck(tag), ruleBy: typeof edit === 'string' ? 'person' : (edit.by || 'person'), ruleAt: edit.at || null };
+      return { ...c, check: tagCheck(tag), ruleBy: typeof edit === 'string' ? 'person' : (edit.by || 'person'), ruleAt: edit.at || null, suggestedBy: edit.suggestedBy || undefined };
     }),
   };
 }

@@ -23,7 +23,7 @@ import { sessionsOf, jobForSession, checkEndedSessions } from '../services/sessi
 import { checkClosedWithoutVerification } from '../services/gateWatch.js';
 import { liveGateInput } from './validator.js';
 
-const log = (...args) => console.log('[witness]', ...args);
+const log = (...args) => console.log('[claimcheck]', ...args);
 
 /** True when the account is an AI agent (an app account), or listed in settings. */
 async function isAgentAccount(accountId) {

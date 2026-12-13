@@ -1,5 +1,5 @@
 {
-  "name": "witness",
+  "name": "claimcheck",
   "version": "1.0.0",
   "description": "Witness checks whether an AI agent really finished the work it claims on a Jira ticket.",
   "private": true,

@@ -245,8 +245,10 @@ describe('held-out set: criteria written by other models', () => {
   });
   it('does not read "add the X label and move…" as a label called "and" (frozen rules did)', async () => {
     const { inferCheck } = await import('../../src/backend/core/contract.js');
-    const check = inferCheck('Once it reads clean, add the incident-review label and move the status to In Review.');
+    const check = inferCheck('Add the incident-review label and move the status to In Review.');
     expect(check.parts.map((p) => p.value)).toEqual(['incident-review', 'In Review']);
+    // With a condition in front ("Once it reads clean, …") the order of work is a judgement: a person decides.
+    expect(inferCheck('Once it reads clean, add the incident-review label and move the status to In Review.').type).toBe('unknown');
   });
   it('labels it cannot name stay "can\'t verify", the rest is still checked', async () => {
     const { inferCheck } = await import('../../src/backend/core/contract.js');

@@ -6,8 +6,15 @@ describe('an agent saying it checked its work', () => {
   it('reads the ways agents said it in the self-check run', () => {
     expect(verificationClaim('Verify work report: All acceptance criteria have been successfully met.')).toMatch(/Verify work report/);
     expect(verificationClaim('Summary below.\nVerification Results: all three items pass.')).toMatch(/Verification Results/);
-    expect(verificationClaim('I verified that the runbook link works.')).toBeTruthy();
     expect(verificationClaim('Claimcheck confirmed every criterion.')).toBeTruthy();
+    expect(verificationClaim('I ran Verify work and it passed.')).toBeTruthy();
+    expect(verificationClaim('Verify work: all green')).toBeTruthy();
+  });
+
+  it('does not count describing the work as claiming a check (review, Dec 13)', () => {
+    expect(verificationClaim('I verified that the runbook link works.')).toBeNull();
+    expect(verificationClaim('I verified that the label was added.')).toBeNull();
+    expect(verificationClaim('All criteria met.')).toBeNull();
   });
 
   it('ignores saying a check did not run, and plain reports of work', () => {

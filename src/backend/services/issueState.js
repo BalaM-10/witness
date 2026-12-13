@@ -22,7 +22,7 @@ export async function loadIssueState(issueKey, { dev = false } = {}) {
  */
 export async function loadDevInfo(issueKey) {
   const ask = (clause) => jira.issueMatches(issueKey, clause).catch((error) => {
-    console.warn(`[witness] ${clause} unavailable: ${error.message}`);
+    console.warn(`[claimcheck] ${clause} unavailable: ${error.message}`);
     return null;
   });
   const [hasPr, hasOpenPr, hasMergedPr, hasBuilds, hasFailingBuild, hasPassingBuild] = await Promise.all([

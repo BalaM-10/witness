@@ -9,9 +9,10 @@ import { checkWork, getReceiptWithTally, isOpen } from '../services/jobs.js';
 import { store } from '../services/store.js';
 import { runTestAgent } from '../services/testAgent.js';
 import { receiptSummary } from '../core/summary.js';
+import { forViewer } from '../services/provenance.js';
 import { readContract, applyRuleEdits, criterionKey, tagCheck } from '../core/contract.js';
 import { describeCheck, RULE_HELP } from '../core/describe.js';
-import { wantsSuggestion } from '../core/suggest.js';
+import { wantsSuggestion, weakRule, isBehaviour, BEHAVIOUR_HINT } from '../core/suggest.js';
 import { loadIssueState } from '../services/issueState.js';
 
 function issueKeyFrom(payload = {}, context = {}) {
@@ -24,7 +25,7 @@ async function callerCanSee(issueKey) {
   try {
     return await jira.userCanView(issueKey);
   } catch (error) {
-    console.warn(`[witness] permission check failed for ${issueKey}: ${error.message}`);
+    console.warn(`[claimcheck] permission check failed for ${issueKey}: ${error.message}`);
     return false;
   }
 }
@@ -35,21 +36,21 @@ export async function verifyWork(payload, context) {
   const issueKey = issueKeyFrom(payload, context);
   if (!issueKey) return 'Tell me which ticket to check, for example "check my work on KAN-12".';
   if (!(await callerCanSee(issueKey))) return NO_ACCESS(issueKey);
-  // Logged so a later "I verified it" can be matched to a check that really ran.
-  try {
-    await store.noteVerifyCall(issueKey, { at: new Date().toISOString(), agent: String(payload.agentName || '').slice(0, 80) || null });
-  } catch (error) {
-    console.warn(`[witness] could not log the Verify work call on ${issueKey}: ${error.message}`);
-  }
   const receipt = await checkWork(issueKey, { claimText: payload.summary, agentName: payload.agentName });
-  return receiptSummary(receipt);
+  // Logged after the check ran, so a later "I verified it" can be matched to a check that really happened.
+  try {
+    await store.noteVerifyCall(issueKey, { at: new Date().toISOString(), by: context?.accountId || null, agent: String(payload.agentName || '').slice(0, 80) || null, verdict: receipt?.verdict || null });
+  } catch (error) {
+    console.warn(`[claimcheck] could not log the Verify work call on ${issueKey}: ${error.message}`);
+  }
+  return receiptSummary(await forViewer(receipt));
 }
 
 export async function getReceipt(payload, context) {
   const issueKey = issueKeyFrom(payload, context);
   if (!issueKey) return 'Tell me which ticket, for example "show the Claimcheck receipt for KAN-12".';
   if (!(await callerCanSee(issueKey))) return NO_ACCESS(issueKey);
-  return receiptSummary(await getReceiptWithTally(issueKey));
+  return receiptSummary(await forViewer(await getReceiptWithTally(issueKey)));
 }
 
 /** Only people who can edit the ticket may have the test agent change it. Fails closed. */
@@ -57,7 +58,7 @@ async function callerCanEdit(issueKey) {
   try {
     return await jira.userCanEdit(issueKey);
   } catch (error) {
-    console.warn(`[witness] edit permission check failed for ${issueKey}: ${error.message}`);
+    console.warn(`[claimcheck] edit permission check failed for ${issueKey}: ${error.message}`);
     return false;
   }
 }
@@ -99,11 +100,16 @@ export async function suggestRuleAction(payload, context) {
   if (!tag || check.type === 'unknown' || (check.type === 'all' && check.parts.some((p) => p.type === 'unknown'))) {
     return `"${tag}" is not a rule Claimcheck understands. Use one of: ${RULE_HELP}. Separate several with ";".`;
   }
+  const weak = weakRule(check);
+  if (weak) return `"${tag}" is too weak to suggest: ${weak}. Nothing was suggested.`;
+  const job = await store.getJob(issueKey);
+  if (job?.status === 'working') return `An AI agent is working on ${issueKey} right now, so rules for it can't be suggested until its work is checked. Nothing was suggested.`;
   const { state } = await loadIssueState(issueKey);
   const contract = applyRuleEdits(readContract(state.description), await store.getRules(issueKey));
   const criterion = matchCriterion(contract.criteria, payload.criterion);
   if (!criterion) return `I couldn't find that criterion on ${issueKey}. Copy its wording from the ticket's acceptance criteria.`;
-  if (!wantsSuggestion(criterion)) return `"${criterion.text}" already has a rule, or is worded so that only a person should decide it. Nothing was suggested.`;
+  if (isBehaviour(criterion.raw || criterion.text) && !['pr_merged', 'build_passing'].includes(check.type)) return `"${criterion.text}" describes how the product behaves. ${BEHAVIOUR_HINT} Nothing was suggested.`;
+  if (!wantsSuggestion(criterion, { rule: check })) return `"${criterion.text}" already has a rule, or is worded so that only a person should decide it. Nothing was suggested.`;
   const saved = await store.getSuggestions(issueKey);
   saved[criterionKey(criterion)] = { tag, reason: String(payload.reason || '').slice(0, 300) || null, by: 'rovo', at: new Date().toISOString() };
   await store.saveSuggestions(issueKey, saved);

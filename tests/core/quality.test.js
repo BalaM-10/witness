@@ -19,6 +19,11 @@ describe('criteria quality', () => {
     const q = assessContract(readContract(demoTickets()[1].description));
     expect(q.level).toBe(QUALITY.OK);
     expect(q.needsPerson).toBe(1);
+    expect(q.warnings[0].reason).toMatch(/no rule for this/);
+  });
+
+  it('flags a vague word like "clear"', () => {
+    const q = assessContract(contractOf(['Make sure the root cause is clear for the support team', 'Add the label "a"', 'Add the label "b"']));
     expect(q.warnings[0].reason).toMatch(/"clear" can't be measured/);
   });
 

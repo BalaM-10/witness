@@ -117,6 +117,6 @@ async function publishVerdict(receipt) {
   try {
     await jira.setIssueProperty(receipt.issueKey, PROPERTY_KEY, value);
   } catch (error) {
-    console.warn(`[witness] could not save the verdict property on ${receipt.issueKey}: ${error.message}`);
+    console.warn(`[claimcheck] could not save the verdict property on ${receipt.issueKey}: ${error.message}`);
   }
 }

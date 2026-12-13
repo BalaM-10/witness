@@ -14,7 +14,7 @@ import { jira } from './jira.js';
 import { gateDecision } from '../core/receipt.js';
 import { docFromBlocks, paragraph, text } from '../core/adf.js';
 
-const log = (...args) => console.log('[witness]', ...args);
+const log = (...args) => console.log('[claimcheck]', ...args);
 export const projectOf = (issueKey) => String(issueKey || '').split('-')[0];
 
 export async function noteGateRan(issueKey) {

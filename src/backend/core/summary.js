@@ -24,6 +24,9 @@ export function receiptSummary(receipt) {
   for (const f of (receipt.unsupported || []).slice(0, 5)) {
     lines.push(`⚠ Figure not on the ticket: ${f.value}${f.foundOn?.length ? ` (also appears on ${f.foundOn.join(', ')})` : ''}`);
   }
+  if (receipt.reviewReason === 'already_true') {
+    lines.push('⚠ Every criterion was already met before the agent started, so passing them says nothing about the agent\'s work.');
+  }
   if (receipt.unbackedSelfCheck) {
     lines.push(`⚠ The agent said it checked its work ("${receipt.unbackedSelfCheck.quote}"), but no Verify work call was made while it worked.`);
   }

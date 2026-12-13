@@ -35,7 +35,7 @@ export async function contextStatus(payload = {}) {
     const badge = badgeFor(await store.getReceipt(issueKey));
     return badge ? { status: { type: 'lozenge', value: badge } } : {};
   } catch (error) {
-    console.warn('[witness] badge unavailable', error.message);
+    console.warn('[claimcheck] badge unavailable', error.message);
     return {};
   }
 }
@@ -70,12 +70,12 @@ export async function privacyReport() {
     delete accounts[accountId];
   }
   await store.saveAccounts(accounts);
-  console.log(`[witness] privacy report: ${ids.length} accounts, ${closed.length} closed and removed`);
+  console.log(`[claimcheck] privacy report: ${ids.length} accounts, ${closed.length} closed and removed`);
   return { reported: ids.length, closed: closed.length };
 }
 
 export async function sessionSweep() {
   const result = await sweepSessions({ onFailed: maybeSendBack });
-  if (result.checked) console.log(`[witness] session sweep: ${result.checked} ended session(s) checked across ${result.tickets} tickets`);
+  if (result.checked) console.log(`[claimcheck] session sweep: ${result.checked} ended session(s) checked across ${result.tickets} tickets`);
   return result;
 }

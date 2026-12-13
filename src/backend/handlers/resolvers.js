@@ -10,13 +10,14 @@ import { runTestAgent, runTestAgentFix } from '../services/testAgent.js';
 import { createDemoTickets, adminState } from '../services/setup.js';
 import { gateDecision, needsConfirmation, IDENTITY } from '../core/receipt.js';
 import { readContract, applyRuleEdits, criterionKey, tagCheck } from '../core/contract.js';
-import { suggestRule, wantsSuggestion } from '../core/suggest.js';
+import { suggestRule, wantsSuggestion, weakRule, isBehaviour, BEHAVIOUR_HINT } from '../core/suggest.js';
 import { describeCheck, tagFor, RULE_HELP } from '../core/describe.js';
 import { assessContract } from '../core/quality.js';
 import { loadIssueState } from '../services/issueState.js';
 import { buildReport } from '../core/report.js';
 import { checkEndedSessions, readSessions } from '../services/sessions.js';
 import { gateStatus } from '../services/gateWatch.js';
+import { forViewer } from '../services/provenance.js';
 import { maybeSendBack } from './triggers.js';
 
 const resolver = new Resolver();
@@ -39,14 +40,14 @@ function safe(fn) {
     try {
       return { ok: true, data: await fn(req) };
     } catch (error) {
-      console.error('[witness]', error);
+      console.error('[claimcheck]', error);
       return { ok: false, error: error.message || 'Something went wrong.' };
     }
   };
 }
 
 async function panelView(key, receipt, { unreadable = 0 } = {}) {
-  const current = receipt || (await getReceiptWithTally(key));
+  const current = await forViewer(receipt || (await getReceiptWithTally(key)));
   const detection = unreadable > 0
     ? `Jira's record of ${unreadable === 1 ? 'an agent session' : `${unreadable} agent sessions`} on this ticket is in a format Claimcheck can't read. Edits made in those sessions may be credited to the person who started them, so check this ticket by hand.`
     : null;
@@ -70,9 +71,12 @@ async function currentCriteria(key) {
   return receipt?.criteria?.length ? receipt.criteria : (await currentContract(key)).criteria;
 }
 
+const STRUCTURE_ONLY = 'Checks only what the rule says (a heading, words, a count, a field). It does not judge whether the content is right.';
+
 /** Adds how Claimcheck read the criterion, the rule as editable text, its key, and any suggested rule. */
 function withReading(c, saved = {}) {
-  return { ...c, key: criterionKey(c), reading: describeCheck(c.check), tag: tagFor(c.check), suggestion: suggestionFor(c, saved) };
+  const behaviour = c.check?.type === 'unknown' && !c.ruleBy && isBehaviour(c.raw || c.text) ? BEHAVIOUR_HINT : null;
+  return { ...c, key: criterionKey(c), reading: describeCheck(c.check), tag: tagFor(c.check), suggestion: suggestionFor(c, saved), behaviour };
 }
 
 /**
@@ -80,11 +84,12 @@ function withReading(c, saved = {}) {
  * else one read from the wording. Null once a person dismissed it.
  */
 function suggestionFor(c, saved = {}) {
-  if (!wantsSuggestion(c)) return null;
   const entry = saved[criterionKey(c)];
   if (entry?.dismissed) return null;
-  const s = entry?.tag
-    ? { tag: entry.tag, checks: entry.reason ? `Why: ${entry.reason}` : null, source: 'rovo' }
+  const rovoRule = entry?.tag ? tagCheck(entry.tag) : null;
+  if (!wantsSuggestion(c, { rule: rovoRule })) return null;
+  const s = entry?.tag && rovoRule && rovoRule.type !== 'unknown' && !weakRule(rovoRule)
+    ? { tag: entry.tag, checks: STRUCTURE_ONLY, agentReason: entry.reason || null, source: 'rovo' }
     : (() => { const r = suggestRule(c.raw || c.text); return r ? { ...r, source: 'claimcheck' } : null; })();
   return s ? { ...s, reading: describeCheck(tagCheck(s.tag)) } : null;
 }
@@ -100,7 +105,7 @@ resolver.define('getPanel', safe(async (req) => {
     unreadable = read.unreadable;
     await checkEndedSessions(key, { sessions: read.sessions, onFailed: maybeSendBack });
   } catch (e) {
-    console.warn('[witness] session check skipped', e.message);
+    console.warn('[claimcheck] session check skipped', e.message);
   }
   return panelView(key, null, { unreadable });
 }));
@@ -165,6 +170,18 @@ resolver.define('recheck', safe(async (req) => {
 
 resolver.define('checkNow', safe(async (req) => {
   const key = await requireEdit(req);
+  // Only for a ticket with no check yet. It must never replace an agent's check
+  // with a person's, which would wipe out a failed result and open the gate.
+  if (await store.getJob(key)) throw new Error('This ticket already has a check. Use Re-check instead.');
+  const read = await readSessions(key);
+  // History Claimcheck can't fully read still gets a check: it comes back as "needs a person", never Verified.
+  if (read.sessions.length) {
+    // An agent worked on this ticket: check it as the agent's work, not the person's.
+    await checkEndedSessions(key, { sessions: read.sessions, onFailed: maybeSendBack });
+    if (await store.getJob(key)) return panelView(key);
+    throw new Error('An AI agent is still working on this ticket. Claimcheck checks the work when the session ends.');
+  }
+  if (!(await currentContract(key)).criteria.length) throw new Error('Add acceptance criteria to this ticket first, so Claimcheck knows what to check.');
   await startJob(
     key,
     { id: req.context.accountId, name: 'Work on this ticket', kind: 'person-invoked' },
@@ -208,7 +225,9 @@ resolver.define('getProjectReport', safe(async (req) => {
     jira.userIsAdmin().catch(() => false),
     gateStatus(projectKey).catch(() => ({ state: 'unknown' })),
   ]);
-  return { projectKey, report: buildReport(receipts), settings, isAdmin, gate };
+  const visible = [];
+  for (const r of receipts) visible.push(await forViewer(r));
+  return { projectKey, report: buildReport(visible), settings, isAdmin, gate };
 }));
 
 resolver.define('createDemoTicketsHere', safe(async (req) => {

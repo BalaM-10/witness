@@ -104,8 +104,9 @@ function Suggestion({ item, busy, run }) {
   return (
     <Box padding="space.075" xcss={suggestStyle}>
       <Stack space="space.050">
-        <Text size="small"><Strong>{s.source === 'rovo' ? 'Rule suggested by the Claimcheck Rovo agent:' : 'Suggested rule, read from the wording:'}</Strong> {s.reading}</Text>
+        <Text size="small"><Strong>{s.source === 'rovo' ? 'Rule suggested by a Rovo agent (not by Claimcheck):' : 'Suggested rule, read from the wording:'}</Strong> {s.reading}</Text>
         {s.checks && <Text size="small" color="color.text.subtle">{s.checks}</Text>}
+        {s.agentReason && <Text size="small" color="color.text.subtlest">{`The agent's reason: ${s.agentReason}`}</Text>}
         <Text size="small" color="color.text.subtlest">{`Rule text: ${s.tag}`}</Text>
         <Inline space="space.100">
           <Button spacing="compact" appearance="primary" isDisabled={!!busy} onClick={() => run('acceptSuggestion', { criterionKey: item.key })}>Use this rule</Button>
@@ -161,11 +162,14 @@ function Criterion({ item, help, busy, run, canAnswer }) {
           <Text>{item.text}</Text>
         </Inline>
         <Text size="small" color="color.text.subtle">{item.evidence}</Text>
+        {item.alreadyTrue && <Text size="small" color="color.text.subtle">True before the agent started.</Text>}
+        {item.ruleBy && item.result === 'verified' && !item.alreadyTrue && <Text size="small" color="color.text.subtlest">Passed by a rule a person set{item.suggestedBy ? ' from a suggestion' : ''}: it checks structure, not whether the content is right.</Text>}
         {item.falseClaim && <Text size="small" color="color.text.danger">The agent said this was done.</Text>}
         {item.admitted && item.result !== 'verified' && <Text size="small" color="color.text.subtle">The agent said it couldn't do this.</Text>}
         {canAnswer && <Answer item={item} busy={busy} run={run} />}
         <Reading item={item} help={help} busy={busy} run={run} />
         <Suggestion item={item} busy={busy} run={run} />
+        {item.behaviour && item.result !== 'verified' && <Text size="small" color="color.text.subtle">{item.behaviour}</Text>}
       </Stack>
     </Box>
   );
@@ -248,7 +252,7 @@ function Receipt({ receipt, gate, confirm, help, busy, run }) {
       {receipt.unbackedSelfCheck && (
         <SectionMessage appearance="error" title="The agent says it checked its work, but no check ran">
           <Text>{`It wrote: "${receipt.unbackedSelfCheck.quote}"`}</Text>
-          <Text size="small">Claimcheck logs every call to its Verify work tool. None was made on this ticket while the agent was working, so that statement isn't backed by a check.</Text>
+          <Text size="small">Claimcheck records each completed Verify work check and who asked for it. None was recorded for this agent on this ticket while it was working, so nothing Claimcheck saw backs that statement.</Text>
         </SectionMessage>
       )}
 
@@ -373,6 +377,7 @@ function Empty({ contract, quality, help, busy, run }) {
                     <Text>{c.text}</Text>
                     <Reading item={c} help={help} busy={busy} run={run} />
                     <Suggestion item={c} busy={busy} run={run} />
+                    {c.behaviour && <Text size="small" color="color.text.subtle">{c.behaviour}</Text>}
                   </Stack>
                 </Box>
               ))}

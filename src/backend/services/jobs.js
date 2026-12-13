@@ -8,9 +8,10 @@ import { jira } from './jira.js';
 import { store } from './store.js';
 import { loadIssueState, snapshotOf, descriptionAuthorsSince, loadDevInfo } from './issueState.js';
 import { readContract, needsDevInfo, inferCheck, labelsToRemove, applyRuleEdits, criterionKey } from '../core/contract.js';
-import { evaluateCriteria } from '../core/checks.js';
+import { evaluateCriteria, RESULT } from '../core/checks.js';
 import { parseClaim, isCompletionClaim } from '../core/claim.js';
 import { unbackedSelfCheck } from '../core/selfCheck.js';
+import { unreadableSessionMarkers } from '../core/agentSession.js';
 import { traceFacts } from './provenance.js';
 import { findDamage, findAdditions } from '../core/damage.js';
 import { addedText, unsupportedFacts, unaskedFieldChanges } from '../core/facts.js';
@@ -98,6 +99,11 @@ async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
   const ctx = { agentIds: job.agentIds, since: job.startedAt, until: commentWindowEnd(job) };
 
   const results = applyConfirmations(evaluateCriteria(job.contract.criteria, job.snapshot, state, ctx), job.confirmations, criterionKey, basisOf(state));
+  // Criteria already met before the agent started prove nothing about the agent's work.
+  if (job.identity !== IDENTITY.AS_PERSON) {
+    const before = evaluateCriteria(job.contract.criteria, job.snapshot, job.snapshot, ctx);
+    results.forEach((r, i) => { if (r.result === RESULT.VERIFIED && !r.confirmedBy && before[i]?.result === RESULT.VERIFIED) r.alreadyTrue = true; });
+  }
   const descriptionAuthors = await descriptionAuthorsSince(issueKey, job.startedAt);
   const asked = labelsToRemove(job.contract.criteria);
   const open = findDamage(job.snapshot, state, { descriptionAuthors, agentIds: job.agentIds })
@@ -122,6 +128,20 @@ async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
   if (receipt.verdict === VERDICT.VERIFIED && receipt.unsupported.length) {
     receipt.verdict = VERDICT.NEEDS_REVIEW;
     receipt.reviewReason = 'unsupported';
+  }
+  // Jira's history too long or in a format Claimcheck can't read: other agent work can't be ruled out.
+  const history = await jira.getRecentChangelog(issueKey).catch(() => null);
+  if (history && (history.incomplete || unreadableSessionMarkers(history) > 0)
+    && [VERDICT.VERIFIED, VERDICT.NO_CONTRACT].includes(receipt.verdict)) {
+    receipt.verdict = VERDICT.NEEDS_REVIEW;
+    receipt.reviewReason = 'history';
+  }
+  // Every criterion the rules passed was already true before the agent started: the agent's
+  // "done" rests on nothing it did, so a person looks.
+  const byRule = receipt.criteria.filter((c) => c.result === RESULT.VERIFIED && !c.confirmedBy);
+  if (receipt.verdict === VERDICT.VERIFIED && byRule.length && byRule.every((c) => c.alreadyTrue)) {
+    receipt.verdict = VERDICT.NEEDS_REVIEW;
+    receipt.reviewReason = 'already_true';
   }
   return receipt;
 }
@@ -184,7 +204,9 @@ async function selfCheckClaim(issueKey, job, state, ctx, claimText) {
     .filter((c) => (!job.agentIds || job.agentIds.includes(c.authorId)) && Date.parse(c.created || 0) >= since && Date.parse(c.created || 0) <= until)
     .map((c) => ({ text: c.text, at: c.created }));
   if (claimText) texts.push({ text: claimText, at: job.endedAt || null });
-  return unbackedSelfCheck(texts, await store.getVerifyCalls(issueKey), { since: job.startedAt, until: ctx.until });
+  // Only calls made as the agent (or the person it acts for) count; someone else checking the ticket doesn't.
+  const calls = (await store.getVerifyCalls(issueKey)).filter((c) => !job.agentIds || (c.by && job.agentIds.includes(c.by)));
+  return unbackedSelfCheck(texts, calls, { since: job.startedAt, until: ctx.until });
 }
 
 /** Checks the agent's claim against the ticket and saves a new receipt. */
@@ -270,7 +292,7 @@ export async function setCriterionRule(issueKey, key, tag, by, { suggestedBy = n
       if (k !== key) return c;
       const rule = rules[k];
       return rule
-        ? { ...c, check: byKey.get(k) || c.check, ruleBy: rule.by, ruleAt: rule.at }
+        ? { ...c, check: byKey.get(k) || c.check, ruleBy: rule.by, ruleAt: rule.at, suggestedBy: rule.suggestedBy }
         : { ...c, check: inferCheck(c.raw || c.text), ruleBy: undefined, ruleAt: undefined };
     }),
   };

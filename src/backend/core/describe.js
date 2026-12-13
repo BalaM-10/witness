@@ -34,6 +34,7 @@ export function describeCheck(check) {
     case 'section_absent': return `No ${q(check.value)} section in the description.`;
     default:
       if (check.about === 'negation') return 'Says what not to do, or only under a condition. A person decides.';
+      if (check.about === 'alternatives') return 'Allows more than one answer ("High or Critical"). A person decides.';
       if (check.about === 'priority') return 'A priority range ("at least High"). A person decides.';
       return check.about ? `Can't tell which ${check.about} are meant. A person decides.` : 'No rule. A person decides.';
   }

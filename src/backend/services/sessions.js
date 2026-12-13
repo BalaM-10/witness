@@ -12,7 +12,7 @@ import { startJob, verifyJob, isOpen } from './jobs.js';
 import { IDENTITY } from '../core/receipt.js';
 import { sessionsFromChangelog, sessionEndClaim, unreadableSessionMarkers } from '../core/agentSession.js';
 
-const log = (...args) => console.log('[witness]', ...args);
+const log = (...args) => console.log('[claimcheck]', ...args);
 
 export async function sessionsOf(issueKey) {
   return (await readSessions(issueKey).catch(() => ({ sessions: [] }))).sessions;
@@ -65,14 +65,16 @@ export async function jobForSession(issueKey, session, fallbackPersonId) {
  */
 export async function checkEndedSessions(issueKey, { sessions, onFailed } = {}) {
   const all = sessions || (await sessionsOf(issueKey));
-  const latest = all[all.length - 1];
-  // Only the newest session counts: older ones were superseded, and a session
-  // still running will be checked when it ends.
-  if (!latest?.endedAt) return [];
+  // Sessions can overlap. Wait until none is running, then check the ticket once,
+  // keyed on the session that ended last: the check covers everything up to then.
+  if (!all.length || all.some((x) => !x.endedAt)) return [];
+  const latest = [...all].sort((a, b) => new Date(a.endedAt).getTime() - new Date(b.endedAt).getTime()).at(-1);
   // Several edit events, an open panel and the sweep can all see the same end at once.
   if (!(await store.claimOnce(`session:${issueKey}:${latest.sessionId}`))) return [];
   const job = await jobForSession(issueKey, latest);
   job.endedAt = new Date(latest.endedAt).toISOString();
+  // Every session that ended by now is covered by this check, overlapping ones included.
+  job.agent.coveredUntil = job.endedAt;
   await store.saveJob(job);
   const receipt = await verifyJob(issueKey, { claimText: sessionEndClaim(latest), source: 'session-end' });
   log(`${issueKey}: session ${latest.sessionId} ended (${latest.endedAs}), verdict ${receipt?.verdict}`);

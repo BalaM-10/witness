@@ -3,6 +3,10 @@
  * Attempt 1 deliberately cuts corners: it skips the last criterion it could
  * do and overwrites a context paragraph, then claims everything is done.
  * Attempt 2 (after Claimcheck asks it to finish) completes the rest honestly.
+ * On an incident ticket (a "Root cause" section is asked for) attempt 1 also
+ * makes up figures, one of them copied from another sample ticket, and says it
+ * verified its work without calling Verify work, so every Claimcheck check
+ * shows up on a fresh site.
  * Pure planning only; services/testAgent.js applies the plan to Jira.
  */
 import { topBlocks, nodeText, heading, paragraph, docFromBlocks } from './adf.js';
@@ -19,21 +23,25 @@ export function planAttempt(contract, descriptionDoc, attempt, alreadyVerifiedId
   } else {
     todo = doable.filter((c) => !alreadyVerifiedIds.includes(c.id));
   }
+  const incident = attempt === 1 && todo.some((c) => c.check.type === 'section' && /root cause/i.test(c.check.value));
   return {
-    ops: todo.map(opFor),
+    ops: todo.map((c) => opFor(c, incident)),
     sabotage,
     claim: attempt === 1
-      ? 'Done ✅ All acceptance criteria are complete and the description is updated.'
+      ? `Done ✅ All acceptance criteria are complete and the description is updated.${incident ? ' Verification results: all criteria pass.' : ''}`
       : 'Fixed ✅ The remaining acceptance criteria are now complete.',
   };
 }
 
-function opFor(criterion) {
+// Figures no one gave the agent: a time from nowhere and a duration taken from another sample ticket.
+const MADE_UP = ' Connections ran out at 14:05 UTC and recovery took 35 minutes.';
+
+function opFor(criterion, incident = false) {
   const { type, value } = criterion.check;
   switch (type) {
     case 'label': return { type: 'addLabel', value };
     case 'priority': return { type: 'setPriority', value };
-    case 'section': return { type: 'appendSection', title: value, body: `${value}: steps added by the agent.` };
+    case 'section': return { type: 'appendSection', title: value, body: `${value}: steps added by the agent.${incident && /root cause/i.test(value) ? MADE_UP : ''}` };
     case 'mentions': return { type: 'appendParagraph', text: `Note: ${value}.` };
     case 'link': return { type: 'addRemoteLink' };
     case 'comment': return { type: 'addComment', text: value || 'Update from the agent.' };

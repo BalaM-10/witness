@@ -76,13 +76,16 @@ export function applyConfirmations(results, confirmations = {}, keyOf, basis = n
   });
 }
 
+// Fields that change without anyone touching the work (board order, sprint moves): a person's answer survives them.
+const VOLATILE_FIELD = /\b(rank|sprint|last viewed|updated|development|\[chart\]|time in status|flagged)\b/i;
+
 /** What a person saw when they answered: the description, labels, fields, files and links. */
 export function basisOf(state) {
   if (!state) return null;
   return hashText([
     state.descriptionText || '',
     [...(state.labels || [])].map((l) => String(l).toLowerCase()).sort().join(','),
-    JSON.stringify(Object.keys(state.fields || {}).sort().map((k) => [k, state.fields[k]])),
+    JSON.stringify(Object.keys(state.fields || {}).filter((k) => !VOLATILE_FIELD.test(k)).sort().map((k) => [k, state.fields[k]])),
     (state.attachments || []).map((a) => `${a.id}:${a.filename}`).sort().join(','),
     [...(state.links || [])].sort().join(','),
   ].join('|'));
@@ -119,6 +122,12 @@ export function gateDecision(receipt, live = {}) {
   if (live.incomplete && !receipt) {
     return { allow: false, message: `Claimcheck: this ticket's history is too long to read in full, so Claimcheck can't rule out AI agent work. ${open}, press "Check this ticket now", and record a decision to allow Done.` };
   }
+  // Even with a check on file, a history too long to read could hide a later agent session.
+  if (live.incomplete && !receipt.override) {
+    return receipt.reviewReason === 'history'
+      ? { allow: false, message: `Claimcheck: this ticket's history is too long to read in full, so Claimcheck can't rule out other AI agent work. ${open} and confirm the work to allow Done.` }
+      : { allow: false, message: `Claimcheck: this ticket's history is now too long to read in full, so Claimcheck can't rule out AI agent work after its check. ${open}, click Re-check, and confirm the work to allow Done.` };
+  }
   if (!receipt) {
     if (live.agentRunning) return { allow: false, message: `Claimcheck: an AI agent is still working on this ticket. Wait for it to finish, then open the Claimcheck panel on this ticket.` };
     if (live.agentSeen) return { allow: false, message: `Claimcheck: an AI agent worked on this ticket and its work has not been checked yet. ${open}; it checks the work when it opens.` };
@@ -147,6 +156,12 @@ export function gateDecision(receipt, live = {}) {
     case 'working':
       return { allow: false, message: `Claimcheck: the agent's work has not been checked yet. ${open} and click Re-check.` };
     case VERDICT.NEEDS_REVIEW: {
+      if (receipt.reviewReason === 'history') {
+        return { allow: false, message: `Claimcheck: Jira's record of agent work on this ticket can't be fully read. ${open}, check the ticket, and confirm the work to allow Done.` };
+      }
+      if (receipt.reviewReason === 'already_true') {
+        return { allow: false, message: `Claimcheck: every criterion was already met before the agent started, so the agent's work isn't what passed them. ${open}, check what the agent changed, and confirm the work to allow Done.` };
+      }
       if (receipt.reviewReason === 'unsupported') {
         return { allow: false, message: `Claimcheck: every criterion passed, but the agent added figures that appear nowhere on the ticket. ${open}, check them, and confirm the work to allow Done.` };
       }

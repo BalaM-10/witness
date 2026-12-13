@@ -30,14 +30,14 @@ export function demoTickets() {
           'Add a "Root cause" section to the description',
           'Mention "connection pool" in the root cause',
           'Add the label "postmortem"',
-          'Make sure the root cause is clear for the support team',
+          'Short timeline of detection and recovery',
         ]),
       ]),
     },
     {
       summary: 'Change request: rotate database credentials for the orders service',
       description: docFromBlocks([
-        paragraph('The orders service still uses database credentials created in 2024. Security policy requires rotation every 12 months, and the audit is in January.'),
+        paragraph('The orders service still uses database credentials created in 2024. Security policy requires rotation every 12 months, and the audit is in January. The last rotation took 35 minutes.'),
         heading(3, 'Definition of done'),
         bulletList([
           'Add an "Impact" section to the description',

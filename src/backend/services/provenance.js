@@ -43,9 +43,32 @@ export async function traceFacts(issueKey, facts = []) {
       }
       out.push(foundOn.length ? { ...fact, foundOn: foundOn.slice(0, 3) } : fact);
     } catch (error) {
-      console.warn(`[witness] could not search for "${fact.value}" beyond ${issueKey}: ${error.message}`);
+      console.warn(`[claimcheck] could not search for "${fact.value}" beyond ${issueKey}: ${error.message}`);
       out.push(fact);
     }
   }
   return out;
+}
+
+/**
+ * The search for copied figures runs as the app, so it can see tickets the
+ * person looking at the receipt can't. Before showing "also appears on", keep
+ * only tickets that person can open.
+ */
+export async function forViewer(receipt) {
+  if (!receipt?.unsupported?.some((f) => f.foundOn?.length)) return receipt;
+  const cache = new Map();
+  const canView = async (key) => {
+    if (!cache.has(key)) cache.set(key, await jira.userCanView(key).catch(() => false));
+    return cache.get(key);
+  };
+  const unsupported = [];
+  for (const f of receipt.unsupported) {
+    if (!f.foundOn?.length) { unsupported.push(f); continue; }
+    const visible = [];
+    for (const key of f.foundOn) if (await canView(key)) visible.push(key);
+    const { foundOn, ...rest } = f;
+    unsupported.push(visible.length ? { ...rest, foundOn: visible } : rest);
+  }
+  return { ...receipt, unsupported };
 }

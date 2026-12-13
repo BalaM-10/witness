@@ -24,6 +24,34 @@ const FILLER = /^(?:a|an|the|clear|short|brief|concise|rough|final|detailed|simp
 // Wording that says what must not be there, or only sometimes: a structural rule would read it backwards.
 const NEGATIVE = /\b(?:no|not|never|none|nothing|without|don't|doesn't|unless|only if|except|rather than)\b/i;
 
+const MAX_CRITERION = 600;
+
+// Criteria about how the product behaves ("User can reset password via email", "API returns 404 for
+// unknown ids"). A heading in the ticket proves nothing about them: a merged PR, a passing build or a
+// person does. Claimcheck suggests no structure rule for these.
+const BEHAVIOUR_VERB = /\b(?:can(?:not)?|returns?|responds?|redirects?|loads?|renders?|accepts?|rejects?|sends?|receives?|logs? (?:in|out)|signs? (?:in|up|out)|is able to|are able to|works?|validates?|throws?|handles?|supports?|displays?|shows?|saves?|persists?|retries|times? out|fails?|succeeds?|completes? in|under \d+\s?ms|is (?:shown|displayed|disabled|enabled|hidden|visible|blocked|stored|encrypted|cached))\b/i;
+const BEHAVIOUR_SUBJECT = /\b(?:users?|customers?|admins?|visitors?|api|apis|endpoints?|requests?|responses?|pages?|screens?|buttons?|forms?|apps?|application|service|system|server|client|ui|login|checkout|search|database|db|job|queue|webhook|email|emails|notifications?|errors?)\b|\b[1-5]\d\d\b/i;
+
+/** True when a criterion describes product behaviour rather than something written on the ticket. */
+export function isBehaviour(text) {
+  const t = String(text || '').slice(0, MAX_CRITERION);
+  return BEHAVIOUR_VERB.test(t) && BEHAVIOUR_SUBJECT.test(t);
+}
+
+// Rule values too weak to mean anything: "mentions the", a one-letter heading.
+const WEAK_WORD = /^(?:the|a|an|and|or|of|to|in|on|it|is|this|that|yes|no|done|ok|item|items|text|section|note)$/i;
+
+/** Why a rule is too weak to suggest, or null when it is fine. */
+export function weakRule(check) {
+  if (!check) return 'no rule';
+  if (check.type === 'all') return (check.parts || []).map(weakRule).find(Boolean) || null;
+  const v = String(check.value ?? '').trim();
+  if (['mentions', 'section', 'label'].includes(check.type) && (v.replace(/[^A-Za-z0-9]/g, '').length < 3 || WEAK_WORD.test(v))) return `"${v}" is too short or too common to check`;
+  if (check.type === 'mentions_all' && (check.values || []).some((x) => String(x).replace(/[^A-Za-z0-9]/g, '').length < 3 || WEAK_WORD.test(String(x).trim()))) return 'one of the items is too short or too common to check';
+  if (check.type === 'count' && !(Number(check.min) >= 1)) return 'a count must be at least 1';
+  return null;
+}
+
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const clean = (s) => String(s).replace(/[“”"'`]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -54,8 +82,11 @@ function headingName(text) {
 
 /** The suggested rule for one criterion, or null when nothing sensible fits. */
 export function suggestRule(text) {
+  // Criteria are a line or two; a cap keeps a pasted wall of text from slowing the patterns down.
+  text = String(text || '').slice(0, MAX_CRITERION);
   const t = clean(text);
   if (!t) return null;
+  if (isBehaviour(t)) return null;
 
   // Named sections: 'sections for Timeline, Root Cause, and Impact', 'split into Day 1, Week 1, and Month 1 sections',
   // 'distinct categories for A, B, and C', 'grouped by phase (pre-merge, pre-prod, post-deploy)'.
@@ -131,15 +162,22 @@ export function suggestRule(text) {
 function make(tag, checks) {
   const check = tagCheck(tag);
   if (!check || check.type === 'unknown' || (check.type === 'all' && check.parts.some((p) => p.type === 'unknown'))) return null;
+  if (weakRule(check)) return null;
   return { tag, checks: `Checks only that ${checks}. It does not judge whether the content is right.` };
 }
 
 /** True when a criterion is worth suggesting a rule for: no rule yet, and not wording Claimcheck refuses to guess. */
-export function wantsSuggestion(criterion) {
+export function wantsSuggestion(criterion, { rule } = {}) {
   const check = criterion?.check;
   if (!check || criterion.ruleBy) return false;
   if (check.type !== 'unknown') return false;
   // Negations, conditions and "a person decides" tags stay with a person.
   if (check.person || ['negation', 'priority'].includes(check.about)) return false;
-  return !NEGATIVE.test(String(criterion.raw || criterion.text || ''));
+  const text = String(criterion.raw || criterion.text || '');
+  // A behaviour criterion may only get a PR or build rule.
+  const devRule = Boolean(rule && ['pr_merged', 'build_passing'].includes(rule.type));
+  return !NEGATIVE.test(text) && (!isBehaviour(text) || devRule);
 }
+
+/** What to tell a person about a behaviour criterion instead of a suggestion. */
+export const BEHAVIOUR_HINT = 'This describes how the product behaves, which the ticket text can\'t prove. Add a rule for a merged PR or a passing build, or leave it to a person.';
