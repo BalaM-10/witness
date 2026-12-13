@@ -106,3 +106,15 @@ describe('figures are matched like with like (third review)', () => {
     expect(vals(['Error rate fell to 15%.'], ['Fifteen minutes later it recovered: 15 minutes.'])).toEqual(['15%']);
   });
 });
+
+describe('matching a figure on another ticket', async () => {
+  const { containsFact, searchWords, unsupportedFacts: uf } = await import('../../src/backend/core/facts.js');
+  it('matches the same figure only', () => {
+    const [f] = uf(['Escalated at 18:45 UTC.'], ['nothing']);
+    expect(containsFact('On-call paged at 18:45 UTC.', f)).toBe(true);
+    expect(containsFact('Batch ran at 18:45 PST.', f)).toBe(false);
+    expect(containsFact('Ticket 1845 closed.', f)).toBe(false);
+    expect(searchWords('18:45 UTC')).toBe('18 45 UTC');
+    expect(searchWords('$12,000')).toBe('12 000');
+  });
+});

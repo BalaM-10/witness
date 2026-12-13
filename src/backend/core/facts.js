@@ -163,7 +163,7 @@ export function unsupportedFacts(added, sources, { limit = 10 } = {}) {
     for (const f of specificsIn(piece)) {
       if (seen.has(f.key) || isBacked(f, src)) continue;
       seen.add(f.key);
-      found.push({ kind: f.kind, value: f.value, context: clip(piece) });
+      found.push({ kind: f.kind, value: f.value, key: f.key, context: clip(piece) });
       if (found.length >= limit) return found;
     }
   }
@@ -196,4 +196,15 @@ export function unaskedFieldChanges(before, after, criteria) {
     if (was !== now) out.push({ field: name, from: was, to: now });
   }
   return out.slice(0, 10);
+}
+
+/** True when a text contains the same figure (same kind, value, unit, zone), not just the same digits. */
+export function containsFact(text, fact) {
+  if (!fact?.key) return false;
+  return specificsIn(text).some((f) => f.key === fact.key || (f.kind === 'date' && fact.kind === 'date' && f.key.startsWith(`${fact.key}-`)));
+}
+
+/** Words to search Jira's text index for a figure ("18:45 UTC" → "18 45 UTC"). */
+export function searchWords(value) {
+  return String(value || '').replace(/[^A-Za-z0-9.]+/g, ' ').replace(/\.(?=\s|$)/g, '').trim();
 }

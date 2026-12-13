@@ -60,6 +60,12 @@ export const jira = {
     body: JSON.stringify(value),
   }),
 
+  /** Keys of tickets matching a JQL search, newest first. */
+  async searchKeys(jql, max = 5) {
+    const result = await call(asApp(), route`/rest/api/3/search/jql?jql=${jql}&maxResults=${max}&fields=summary`);
+    return (result?.issues || []).map((i) => i.key);
+  },
+
   getUser: (accountId) => call(asApp(), route`/rest/api/3/user?accountId=${accountId}`),
 
   getAppAccount: () => call(asApp(), route`/rest/api/3/myself`),

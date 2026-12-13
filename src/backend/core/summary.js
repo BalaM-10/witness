@@ -21,6 +21,9 @@ export function receiptSummary(receipt) {
   for (const d of receipt.damage.filter((x) => x.byAgent)) {
     lines.push(`${d.restored ? 'Restored' : '⚠ Damage'}: ${describeDamage(d)}`);
   }
+  for (const f of (receipt.unsupported || []).slice(0, 5)) {
+    lines.push(`⚠ Figure not on the ticket: ${f.value}${f.foundOn?.length ? ` (also appears on ${f.foundOn.join(', ')})` : ''}`);
+  }
   if (receipt.unbackedSelfCheck) {
     lines.push(`⚠ The agent said it checked its work ("${receipt.unbackedSelfCheck.quote}"), but no Verify work call was made while it worked.`);
   }

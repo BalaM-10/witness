@@ -13,7 +13,7 @@ const VERDICT_GROUP = {
 };
 
 function emptyCounts() {
-  return { tickets: 0, verified: 0, notVerified: 0, needsPerson: 0, working: 0, noCriteria: 0, falseClaims: 0, saidDoneWasnt: 0, sentBack: 0, verifiedFirstTime: 0, damage: 0, decidedByPerson: 0, outOfDate: 0, closedUnverified: 0, unsupported: 0, unasked: 0, fakeCheck: 0 };
+  return { tickets: 0, verified: 0, notVerified: 0, needsPerson: 0, working: 0, noCriteria: 0, falseClaims: 0, saidDoneWasnt: 0, sentBack: 0, verifiedFirstTime: 0, damage: 0, decidedByPerson: 0, outOfDate: 0, closedUnverified: 0, unsupported: 0, unasked: 0, fakeCheck: 0, copied: 0 };
 }
 
 function add(counts, r) {
@@ -30,6 +30,7 @@ function add(counts, r) {
   if (r.unsupported?.length) counts.unsupported += 1;
   if (r.unasked?.length) counts.unasked += 1;
   if (r.unbackedSelfCheck) counts.fakeCheck += 1;
+  if ((r.unsupported || []).some((f) => f.foundOn?.length)) counts.copied += 1;
 }
 
 /**
@@ -66,6 +67,7 @@ export function buildReport(receipts) {
       unsupported: (r.unsupported || []).length,
       unasked: (r.unasked || []).length,
       fakeCheck: Boolean(r.unbackedSelfCheck),
+      copied: [...new Set((r.unsupported || []).flatMap((f) => f.foundOn || []))],
       checkedAt: r.checkedAt,
     }))
     .sort((a, b) => Date.parse(b.checkedAt || 0) - Date.parse(a.checkedAt || 0));

@@ -80,6 +80,13 @@ vi.mock('../../src/backend/services/jira.js', () => {
       userCanEdit: async (key) => !db.readOnly?.has(key),
       userCanView: async (key) => !db.hidden?.has(key),
       userIsAdmin: async () => true,
+      searchKeys: async (jql) => {
+        db.lastSearch = jql;
+        const words = (jql.match(/text ~ "\\"(.+?)\\""/) || [])[1];
+        const self = (jql.match(/key != "([^"]+)"/) || [])[1];
+        const flat = (x) => JSON.stringify(x).replace(/[^A-Za-z0-9.]+/g, ' ');
+        return [...db.issues.entries()].filter(([k, i]) => k !== self && words && flat(i.fields.description).includes(words)).map(([k]) => k);
+      },
       setIssueProperty: async (key, propertyKey, value) => { db.props.set(`${key}/${propertyKey}`, value); },
     },
   };
@@ -883,5 +890,34 @@ describe('suggested rules for criteria Claimcheck can\'t check (Day 3)', () => {
     await call('acceptAllSuggestions', key);
     const rules = db.kv.get(`rules:${key}`);
     expect(Object.values(rules).map((r) => r.suggestedBy).sort()).toEqual(['claimcheck', 'rovo']);
+  });
+});
+
+describe('where a made-up figure came from (Day 4)', () => {
+  it('finds the same figure on another ticket in the project, and only the very same figure', async () => {
+    const { jira } = await import('../../src/backend/services/jira.js');
+    const doc = (lines) => docFromBlocks([paragraph(lines[0]), heading(3, 'Acceptance criteria'), bulletList(lines.slice(1))]);
+    const other = (await jira.createIssue({ summary: 'Gateway incident', description: doc(['Escalated to on-call at 18:45 UTC; 95 minutes of errors.', 'Timeline added']) })).key;
+    await jira.createIssue({ summary: 'Unrelated', description: doc(['Batch job ran at 18:45 PST.', 'Done']) });
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    const marker = (eventType, at) => issue.changelog.push({
+      created: new Date(at).toISOString(),
+      author: { accountId: PERSON_ID },
+      items: [{ field: 'AgentSession', to: JSON.stringify({ v: 1, eventType, sessionId: 's1', agentAccountId: AGENT_ID, authorAccountId: PERSON_ID }) }],
+    });
+    marker('STARTED', Date.now() - 20000);
+    db.actor = PERSON_ID;
+    await jira.addComment(first.key, { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Escalated at 18:45 UTC. Recovered at 19:12 UTC.' }] }] });
+    db.actor = APP_ID;
+    marker('COMPLETED', Date.now() + 1000);
+    const [receipt] = await checkEndedSessions(first.key);
+    const byValue = Object.fromEntries(receipt.unsupported.map((f) => [f.value, f]));
+    expect(byValue['18:45 UTC'].foundOn).toEqual([other]);
+    expect(byValue['19:12 UTC'].foundOn).toBeUndefined();
+    expect(db.lastSearch).toMatch(/^project = "KAN" AND key != "KAN-\d+" AND text ~ /);
+    expect(buildReport([receipt]).totals.copied).toBe(1);
+    const { receiptSummary } = await import('../../src/backend/core/summary.js');
+    expect(receiptSummary(receipt)).toContain(`also appears on ${other}`);
   });
 });

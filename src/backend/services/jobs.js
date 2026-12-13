@@ -11,6 +11,7 @@ import { readContract, needsDevInfo, inferCheck, labelsToRemove, applyRuleEdits,
 import { evaluateCriteria } from '../core/checks.js';
 import { parseClaim, isCompletionClaim } from '../core/claim.js';
 import { unbackedSelfCheck } from '../core/selfCheck.js';
+import { traceFacts } from './provenance.js';
 import { findDamage, findAdditions } from '../core/damage.js';
 import { addedText, unsupportedFacts, unaskedFieldChanges } from '../core/facts.js';
 import { restoreBlock } from '../core/restore.js';
@@ -115,6 +116,7 @@ async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
   receipt.fingerprint = fingerprintOf(state, job.contract.criteria, { commentIds: receipt.evidenceComments });
   if (receipt.verdict === VERDICT.NO_CONTRACT) receipt.added = findAdditions(job.snapshot, state);
   Object.assign(receipt, factCheck(job, state, ctx));
+  receipt.unsupported = await traceFacts(issueKey, receipt.unsupported);
   receipt.unbackedSelfCheck = await selfCheckClaim(issueKey, job, state, ctx, foundClaim);
   // Verified criteria with made-up figures in the work still need a person to look.
   if (receipt.verdict === VERDICT.VERIFIED && receipt.unsupported.length) {

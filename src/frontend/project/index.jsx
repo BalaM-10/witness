@@ -67,6 +67,7 @@ function TicketTable({ tickets }) {
       t.unsupported ? `${t.unsupported} figure${t.unsupported > 1 ? 's' : ''} not on the ticket` : null,
       t.unasked ? 'changed fields not asked for' : null,
       t.fakeCheck ? 'said it checked, no check ran' : null,
+      t.copied?.length ? `figures also on ${t.copied.join(', ')}` : null,
     ].filter(Boolean).join(', ');
     return {
       key: t.issueKey,
@@ -197,6 +198,7 @@ function App() {
           {t.closedUnverified > 0 && <Stat value={t.closedUnverified} label="Closed without verification" />}
           {t.unsupported > 0 && <Stat value={t.unsupported} label="Added figures not on the ticket" />}
           {t.fakeCheck > 0 && <Stat value={t.fakeCheck} label="Said it checked, no check ran" />}
+          {t.copied > 0 && <Stat value={t.copied} label="Figures found on another ticket" />}
         </Inline>
       )}
 

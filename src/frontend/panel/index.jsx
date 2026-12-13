@@ -255,8 +255,9 @@ function Receipt({ receipt, gate, confirm, help, busy, run }) {
       {receipt.unsupported?.length > 0 && (
         <SectionMessage appearance="warning" title="Figures that appear nowhere on the ticket">
           <Text>The agent added these specifics, but nothing on the ticket (its description before the agent, people's comments, attachment names, links) contains them. Check where they came from.</Text>
+          {receipt.unsupported.some((f) => f.foundOn?.length) && <Text size="small" color="color.text.subtle">Some of them appear on other tickets in this project. The agent may have copied from the wrong ticket.</Text>}
           {receipt.unsupported.map((f, i) => (
-            <Text key={`u-${i}`} size="small">• <Strong>{f.value}</Strong>: "{f.context}"</Text>
+            <Text key={`u-${i}`} size="small">• <Strong>{f.value}</Strong>: "{f.context}"{f.foundOn?.length ? ` Also appears on ${f.foundOn.join(', ')}.` : ''}</Text>
           ))}
         </SectionMessage>
       )}
