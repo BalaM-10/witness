@@ -9,7 +9,7 @@ Time needed: about 3 minutes. No real AI agent is needed: the built-in test agen
 1. Install Claimcheck on your Jira site from the link on the Devpost page.
 2. Open any project and choose **Claimcheck** in the project's navigation (Jira no longer lists app admin pages under Jira settings).
 3. Press **Create sample tickets**. You get three tickets labelled `claimcheck-demo`.
-4. Optional, to see the Done gate: open that project's workflow, select the transition into **Done**, choose **Add rule**, pick **Claimcheck verified work gate**, and save. (Jira only lets a person add workflow rules, so the app can't switch this on for you.)
+4. Optional, to see the Done gate: in a team-managed space (the default on a new free site) open **Space settings → Work types → Task → Edit workflow**, click the **Any** arrow into **Done**, press **+** next to **Validate details**, pick **Claimcheck verified work gate**, choose **Add**, then **Update workflow**. In a company-managed project: **Project settings → Workflows**, edit, select the transition into Done, **Add rule**, pick the gate, save. (Jira only lets a person add workflow rules, so the app can't switch this on for you.)
 
 ## Walkthrough (2 minutes)
 

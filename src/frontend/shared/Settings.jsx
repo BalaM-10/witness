@@ -15,9 +15,9 @@ export function GateSteps({ number }) {
       <Heading size="small">{number ? `${number}. ` : ''}Turn on the Done gate</Heading>
       <Text>Jira asks a person to add workflow rules, so this step is manual (about a minute):</Text>
       <List type="ordered">
-        <ListItem><Text>Open the project's workflow in the workflow editor.</Text></ListItem>
-        <ListItem><Text>Select the transition into <Strong>Done</Strong> and choose <Strong>Add rule</Strong>.</Text></ListItem>
-        <ListItem><Text>Pick <Strong>Claimcheck verified work gate</Strong> and save the workflow.</Text></ListItem>
+        <ListItem><Text>Open the workflow. In a team-managed space: <Strong>Space settings → Work types → Task → Edit workflow</Strong>. In a company-managed project: <Strong>Project settings → Workflows → edit</Strong>.</Text></ListItem>
+        <ListItem><Text>Click the arrow into <Strong>Done</Strong> (shown as "Any" in a team-managed space), then the <Strong>+</Strong> next to <Strong>Validate details</Strong> (or <Strong>Add rule</Strong>).</Text></ListItem>
+        <ListItem><Text>Pick <Strong>Claimcheck verified work gate</Strong>, choose <Strong>Add</Strong>, then <Strong>Update workflow</Strong> (or save). Add it to every transition into Done.</Text></ListItem>
       </List>
     </Stack>
   );

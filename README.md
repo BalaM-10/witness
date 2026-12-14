@@ -148,7 +148,12 @@ forge install         # choose Jira and your site
 Or run `bash infra/scripts/deploy.sh` for the deploy steps.
 
 Then add the Done gate by hand, once per workflow (Jira requires a person to do this):
-open the workflow, select the transition into **Done**, choose **Add rule**, pick **Claimcheck verified work gate**, and save. If the workflow has more than one transition into a Done status (for example "Close" and "Resolve"), add the rule to each one; a ticket that reaches Done through a transition without the rule is marked "Closed without verification".
+open the workflow, click the transition into **Done**, add the rule, and save:
+
+- **Team-managed space** (the default for a new free site): **Space settings → Work types → Task → Edit workflow**. Click the **Any** arrow into **Done**, then **+** next to **Validate details**, pick **Claimcheck verified work gate**, choose **Add**, then **Update workflow** (Jira offers to apply it to every work type; keep them all).
+- **Company-managed project**: **Project settings → Workflows → edit** the workflow, select the transition into **Done**, choose **Add rule**, pick **Claimcheck verified work gate**, and save.
+
+If the workflow has more than one transition into a Done status (for example "Close" and "Resolve"), add the rule to each one; a ticket that reaches Done through a transition without the rule is marked "Closed without verification".
 
 ## How a ticket tells Claimcheck what "done" means
 

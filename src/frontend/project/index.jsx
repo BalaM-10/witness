@@ -142,7 +142,7 @@ function Setup({ data, reload }) {
   );
 }
 
-const GATE_STEPS = 'Open the project\'s workflow, select the transition into Done, choose Add rule, pick "Claimcheck verified work gate", and save. Jira only lets a person add workflow rules.';
+const GATE_STEPS = 'Open the workflow (team-managed: Space settings → Work types → Task → Edit workflow; company-managed: Project settings → Workflows), click the arrow into Done, add "Claimcheck verified work gate" under Validate details, and save. Jira only lets a person add workflow rules.';
 
 function GateCard({ gate }) {
   if (!gate || gate.state === 'on') {
