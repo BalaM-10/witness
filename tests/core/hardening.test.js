@@ -253,7 +253,10 @@ describe('held-out set: criteria written by other models', () => {
   it('labels it cannot name stay "can\'t verify", the rest is still checked', async () => {
     const { inferCheck } = await import('../../src/backend/core/contract.js');
     const check = inferCheck('Set priority to High, add labels for the three vendor names, and move the status to In Review when it\'s ready.');
-    expect(check.parts.map((p) => p.type)).toEqual(['unknown', 'priority', 'status']);
+    // "… when it's ready" makes the status move conditional, so the whole criterion goes to a person.
+    expect(check.type).toBe('unknown');
+    const plain = inferCheck('Set priority to High, add labels for the three vendor names, and move the status to In Review.');
+    expect(plain.parts.map((p) => p.type)).toEqual(['unknown', 'priority', 'status']);
   });
   it('a link to a named epic or issue is checked by key', async () => {
     const { inferCheck } = await import('../../src/backend/core/contract.js');

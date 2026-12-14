@@ -75,6 +75,8 @@ function cleanText(value) {
  */
 // Wording that turns a criterion around or makes it conditional. A rule that
 // doesn't understand it would read the criterion backwards, so it goes to a person.
+const CHANGE_WORDING = /\b(rename[ds]?|renaming|merge[ds]?|merging|replace[ds]?|replacing|move[ds]?|moving|update[ds]?|updating|edit(s|ed|ing)?|revise[ds]?|rewrite|rewritten|shorten|expand|clear(s|ed|ing)? (out )?(the|all|everything|it)|(is|be|left|leave it) empty|empty (the|it|out)|emptied|hide|hidden|take out|strip(s|ped)?|trim(med)?|consolidate[ds]?|split|reorder|correct(ed)?|fix(ed)?)\b/i;
+const CONDITION_WORDING = /\b(when|whenever|where|after|only|while)\b/i;
 const NEGATION = /\b(not|never|no|none|don'?t|doesn'?t|isn'?t|aren'?t|won'?t|shouldn'?t|mustn'?t|cannot|can'?t|without|unless|except|excluding|exclude[sd]?|avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|omit(?:s|ted|ting)?|leave out|left out|stop(?:s|ped)? (?:using|adding|applying)|removed?|delete[sd]?|deleting|drop(?:s|ped)?|gone|instead of|only if|provided that|as long as|until|if|otherwise|else|once|whenever|in case|depending on)\b|\bn't\b/i;
 const NEGATION_AWARE = new Set(['label_absent', 'unchanged', 'not_mentions', 'section_absent']);
 
@@ -107,8 +109,16 @@ export function inferCheck(raw) {
     return { type: 'unknown', about: 'negation' };
   }
   // "High or Critical", "In Review or Done": either answer may be right, so a person decides.
+  // Wording that asks to change an existing section ("Rename the Risks section", "Clear the Draft
+  // section", "Update the Rollback plan section with …", "The Open questions section is empty") is not
+  // the same as "the section exists": a person decides.
+  const TEXT_TYPES = ['section', 'section_absent', 'mentions', 'mentions_all', 'count'];
+  const aboutText = TEXT_TYPES.includes(check.type) || (check.type === 'all' && check.parts.some((p) => TEXT_TYPES.includes(p.type)));
+  if (aboutText && CHANGE_WORDING.test(value)) return { type: 'unknown', about: 'change' };
   const FIELD_TYPES = ['priority', 'status', 'field', 'label'];
   const setsAField = FIELD_TYPES.includes(check.type) || (check.type === 'all' && check.parts.some((p) => FIELD_TYPES.includes(p.type)));
+  // "Set priority to High when the customer is enterprise": the condition can't be checked.
+  if (setsAField && CONDITION_WORDING.test(value)) return { type: 'unknown', about: 'negation' };
   if (setsAField && /\bor\b/i.test(value.replace(/["'`“‘][^"'`”’]*["'`”’]/g, ' '))) {
     return { type: 'unknown', about: 'alternatives' };
   }

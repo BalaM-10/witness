@@ -212,7 +212,7 @@ function valueCheck(name, expected, beforeValue, afterValue) {
 }
 
 // Text an agent leaves instead of content: "(Add release notes here)", "[Insert timeline details here]", "TBD".
-const PLACEHOLDER = /\b(insert|add|enter|fill in|put|write|describe)\b[^.]{0,40}\bhere\b|\b(tbd|todo|to do|to be (added|determined|confirmed|completed)|lorem ipsum|placeholder|coming soon)\b|\b(tbc|wip)\b|\[[^\]]{0,40}\b(your|text|here|details|name|todo|tbd)\b[^\]]{0,40}\]|^\W*(n\/?a|none|-+|\.+|\w{1,2})\W*$|^\W*n\/a\b|^\W*(see|as) (above|below|attached|per (the )?(ticket|description))\b/i;
+const PLACEHOLDER = /\b(insert|add|enter|fill in|put|write|describe)\b[^.]{0,40}\bhere\b|\b(tbd|todo|to do|to be (added|determined|confirmed|completed)|lorem ipsum|placeholder|coming soon)\b|\b(tbc|wip)\b|\[[^\]]{0,40}\b(your|text|here|details|name|todo|tbd)\b[^\]]{0,40}\]|^\W*(n\/?a|none|-+|\.+|\w{1,2})\W*$|^\W*n\/a\b|^\W*(see|as) (above|below|attached|per (the )?(ticket|description))\b|^[\s?.…!*_~-]*$|\b(tba|xxx+)\b|\{\{[^}]*\}\}|<\s*(fill|insert|add|enter|your|todo|tbd|placeholder)[^>]{0,30}>|^\W*(pending|not applicable|same as (above|below)|details pending|will update( later)?|update later|to follow)\W*$|\b(goes|go) here\b/i;
 
 // Text that promises the content later instead of giving it: "will be documented by the team once the approach is agreed".
 const DEFERRAL = /\b(will|to) be (documented|added|provided|updated|written|completed|filled in|shared|confirmed|determined|defined|decided|drafted|finali[sz]ed|agreed)\b|\bonce\b[^.]{0,60}\b(agreed|decided|confirmed|available|finali[sz]ed|approved)\b|\b(details|content|more) to (follow|come)\b|\bto follow\b|\bpending (review|input|confirmation|details|decision|approval)\b|\bnot yet (available|known|decided|defined|written|documented)\b|\b(awaiting|waiting (for|on)) (input|details|confirmation|approval|the team)\b/i;
@@ -244,6 +244,15 @@ export function mixedSectionNote(text) {
   return hit ? `Part of it is put off or not done: "${hit.slice(0, 100)}"` : null;
 }
 
+/** True when a section's text was already in the description before the agent started. */
+function wasAlreadyThere(text, before) {
+  const squash = (x) => norm(x || '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const body = squash(text);
+  if (body.length < 3) return false;
+  const old = squash([before?.descriptionText, ...(before?.sections || []).map((x) => `${x.heading} ${x.text}`)].join(' '));
+  return old.includes(body);
+}
+
 function sectionCheck(title, before, after) {
   // Whole words only: "Non-goals" is not a "Goals" section.
   const target = norm(title).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -258,6 +267,14 @@ function sectionCheck(title, before, after) {
   if (section) {
     const reason = emptySectionReason(section.text);
     if (reason) return { result: RESULT.NOT_DONE, evidence: `Section "${found}" ${reason}.` };
+    // The heading repeated as its own body is not content.
+    if (norm(section.text).replace(/[^a-z0-9 ]+/g, '').trim() === norm(found).replace(/[^a-z0-9 ]+/g, '').trim()) {
+      return { result: RESULT.NOT_DONE, evidence: `Section "${found}" only repeats its heading.` };
+    }
+    // A new heading placed above text that was already on the ticket borrows that text: nothing was written.
+    if (!find(before) && wasAlreadyThere(section.text, before)) {
+      return { result: RESULT.NOT_DONE, evidence: `Section "${found}" was added, but the text under it was already on the ticket before the agent started, so nothing new was written.` };
+    }
     const mixed = mixedSectionNote(section.text);
     if (mixed) return { result: RESULT.CANT_VERIFY, evidence: `Section "${found}" has text. ${mixed}. A person should check.` };
   }

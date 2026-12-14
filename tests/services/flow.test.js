@@ -1056,3 +1056,54 @@ describe('fourth review (Dec 13)', () => {
     expect((await store.getJob(first.key)).identity).not.toBe('as_person');
   });
 });
+
+describe('final review (Dec 14)', () => {
+  const mark = (issue, eventType, sessionId, at) => issue.changelog.push({
+    created: new Date(at).toISOString(),
+    author: { accountId: PERSON_ID },
+    items: [{ field: 'AgentSession', to: JSON.stringify({ v: 1, eventType, sessionId, agentAccountId: AGENT_ID, authorAccountId: PERSON_ID }) }],
+  });
+  const ctx = (key) => ({ payload: {}, context: { accountId: PERSON_ID, extension: { issue: { key } } } });
+
+  it('"Run test agent" can\'t replace a real agent\'s failed check', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    const t = Date.now();
+    mark(issue, 'STARTED', 'S', t - 50000);
+    mark(issue, 'COMPLETED', 'S', t - 40000);
+    const [receipt] = await checkEndedSessions(first.key);
+    expect(receipt.verdict).not.toBe('verified');
+    const res = await handler.runTestAgent(ctx(first.key));
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/real AI agent/);
+    expect((await store.getJob(first.key)).agent.kind).not.toBe('test');
+    expect((await validateDone({ issue: { key: first.key } })).result).toBe(false);
+  });
+
+  it('"Run test agent" won\'t run on a ticket with agent sessions but no check yet', async () => {
+    const [first] = await createDemoTickets('KAN');
+    const issue = db.issues.get(first.key);
+    mark(issue, 'STARTED', 'S', Date.now() - 5000);
+    const res = await handler.runTestAgent(ctx(first.key));
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/has worked on this ticket/);
+  });
+
+  it('the test agent still runs, and re-runs, on a sample ticket', async () => {
+    const [first] = await createDemoTickets('KAN');
+    expect((await handler.runTestAgent(ctx(first.key))).ok).toBe(true);
+    expect((await handler.runTestAgent(ctx(first.key))).ok).toBe(true);
+  });
+
+  it('a history read that fails during a check means a person decides, not Verified', async () => {
+    const { jira } = await import('../../src/backend/services/jira.js');
+    const [, , release] = await createDemoTickets('KAN');
+    const r1 = await runTestAgent(release.key);
+    await sendBackToAgent(release.key, PERSON_ID).catch(() => null);
+    const spy = vi.spyOn(jira, 'getRecentChangelog').mockRejectedValueOnce(new Error('Jira timed out'));
+    const receipt = await verifyJob(release.key, { source: 'manual' });
+    spy.mockRestore();
+    expect(r1).toBeTruthy();
+    expect(receipt.verdict).not.toBe('verified');
+  });
+});

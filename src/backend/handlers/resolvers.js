@@ -192,6 +192,11 @@ resolver.define('checkNow', safe(async (req) => {
 
 resolver.define('runTestAgent', safe(async (req) => {
   const key = await requireEdit(req);
+  // The test agent must never replace a real agent's result: that would clear a failed check and open the gate.
+  const job = await store.getJob(key);
+  if (job && job.agent?.kind !== 'test') throw new Error('A real AI agent\'s work on this ticket has a check. The test agent only runs on tickets no real agent has worked on.');
+  const read = await readSessions(key);
+  if (read.sessions.length || read.unreadable > 0) throw new Error('An AI agent has worked on this ticket, so the test agent won\'t run here. Try it on a sample ticket.');
   return panelView(key, await runTestAgent(key));
 }));
 

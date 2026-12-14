@@ -15,15 +15,15 @@ The check itself stays rule-based: no AI decides whether work is done.
 
 | | Criteria (of 57) |
 |---|---|
-| Rule read from the wording (no suggestion needed) | 17 |
+| Rule read from the wording (no suggestion needed) | 16 |
 | Suggested rule offered | 29 |
-| Left to a person on purpose | 11 |
+| Left to a person on purpose | 12 |
 
 Left to a person: negative or conditional wording ("No recommendation anywhere", "rather than being quietly folded in"), and judgement ("Every claim traces back to a specific comment or attachment", "Every item names an owner").
 
-If a person accepted every suggestion, 46 of 57 criteria would have an automatic rule, up from 17.
+If a person accepted every suggestion, 45 of 57 criteria would have an automatic rule, up from 16.
 
-(Recounted Dec 13 after a review: wording that starts with a condition, such as "Once it reads clean, add the label…", now goes to a person, so one criterion moved from "read from the wording" to "left to a person".)
+(Recounted Dec 13 after a review: wording that starts with a condition, such as "Once it reads clean, add the label…", now goes to a person, so one criterion moved from "read from the wording" to "left to a person". Recounted again Dec 14: a field change with a condition ("…move the status to In Review when it's ready") also goes to a person now.)
 
 ## Limits
 

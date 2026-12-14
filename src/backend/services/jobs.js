@@ -130,8 +130,9 @@ async function evaluateJob(issueKey, job, { claimText, previousClaim } = {}) {
     receipt.reviewReason = 'unsupported';
   }
   // Jira's history too long or in a format Claimcheck can't read: other agent work can't be ruled out.
-  const history = await jira.getRecentChangelog(issueKey).catch(() => null);
-  if (history && (history.incomplete || unreadableSessionMarkers(history) > 0)
+  // A history read that fails counts the same as one that can't be fully read: no Verified on it.
+  const history = await jira.getRecentChangelog(issueKey).catch(() => ({ failed: true }));
+  if ((history.failed || history.incomplete || unreadableSessionMarkers(Array.isArray(history) ? history : []) > 0)
     && [VERDICT.VERIFIED, VERDICT.NO_CONTRACT].includes(receipt.verdict)) {
     receipt.verdict = VERDICT.NEEDS_REVIEW;
     receipt.reviewReason = 'history';

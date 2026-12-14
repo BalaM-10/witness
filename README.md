@@ -36,7 +36,9 @@ Claimcheck also spots collateral damage: text overwritten, sections removed, lab
 - The checks are rules over the ticket's text and fields. They prove structure, not meaning: a section with real-looking text under it passes, even if the text is wrong. That is why every receipt shows the evidence, and why anything the rules can't decide goes to a person.
 - During a Start work session, Jira credits the agent's edits and comments to the person who started it. Claimcheck uses the session's time window to tell them apart, so an edit or comment that person makes by hand while the session runs is counted as the agent's.
 - Acceptance criteria are read from the description (an "Acceptance criteria", "Definition of done" or "Done when" heading). A separate custom field for criteria isn't read yet.
-- Wording that turns a criterion around or makes it conditional ("avoid", "omit", "unless", "if … otherwise", "once QA signs off", "High or Critical") is not guessed: it goes to a person unless it is one of the few negative forms Claimcheck reads exactly ("Do not add the X label", "Remove the "Y" section").
+- Wording that turns a criterion around or makes it conditional ("avoid", "omit", "unless", "if … otherwise", "once QA signs off", "High or Critical"), field changes with a condition ("Set priority to High when …", "Add the label where …"), and wording that asks to change a section rather than have it ("Rename", "Merge", "Clear", "Update the X section with …") go to a person, unless the wording is one of the few negative forms Claimcheck reads exactly ("Do not add the X label", "Remove the "Y" section"). A condition attached to a text criterion ("Mention X when Y") is not caught: the mention is checked, the condition is not.
+- A section only counts if it has new text: placeholders ("TBA", "XXX", "{{…}}", "Pending.", "… goes here"), the heading repeated as its body, or a new heading placed above text that was already on the ticket don't count.
+- In a Start work session the agent works as the person who started it, so a *Verify work* call made as that person counts as the agent's own check.
 - Every criterion already met before the agent started is shown as "True before the agent started". If the agent's work passes only on those, a person confirms it.
 
 ## How it differs
@@ -44,7 +46,7 @@ Claimcheck also spots collateral damage: text overwritten, sections removed, lab
 | | What it does | Claimcheck |
 |---|---|---|
 | Jira agent sessions | Show that an agent's session started and finished | Treats "finished" as a claim and checks it against the acceptance criteria |
-| Rovo Dev code review | Checks a pull request's code against the linked work item | Checks the ticket itself: sections, fields, links, attachments, plus PR and build status |
+| Code Reviewer (formerly Rovo Dev code review) | Checks a pull request's code against the linked work item | Checks the ticket itself: sections, fields, links, attachments, plus PR and build status |
 | Jira's *My agent sessions* | Lists sessions that are finished and waiting for review | Says whether "finished" is true, criterion by criterion |
 | Agent Ready (Marketplace) | Agents work through its MCP tools; a person ticks each criterion beside its test, then accepts or sends back | The agent needs no extra steps: Claimcheck reads the native session and checks the ticket by rules |
 | Definition-of-Done checklist apps | People tick boxes; a validator blocks Done until they do | Nobody ticks boxes: the rules read the ticket, and the agent needs no extra steps |
@@ -57,12 +59,13 @@ A plain Rovo Studio agent was started with **Start work** on 30 everyday tickets
 
 - Finished correctly: 13 of 30. Criteria met: 56 of 96.
 - Jira marked the session "complete" on 15 tickets that were not done.
+- The pilot's per-ticket hand check isn't in the repo; the held-out runs below are, ticket by ticket.
 - Claimcheck's verdict matched a hand check on all 30 (after fixing two false greens the pilot found: placeholder sections, and "Non-goals" matching "Goals").
 - Sent back 7 failed tickets: criteria met went from 5 of 23 to 17 of 23; 2 of the 7 tickets reached Verified.
 
 ### Held-out test
 
-12 tickets (57 criteria) written by four other AI models, never shown Claimcheck, with the rules frozen first. Same agent, same no-coaching setup. The agent met 22 of 57 criteria and fully finished 1 ticket; Jira marked 6 sessions "complete", 5 of them not done. No criterion Claimcheck marked Verified was wrong in these runs; criteria sent to a person were not graded. This is a small sample, not a false-positive rate. The frozen rules read only 6 of the 57 criteria correctly and misread 5; after fixes (tuned on the same tickets) they read 16 with none misread. A later outside review found four wordings outside this set that gave a wrong "Verified", and one Done-gate gap; all five are fixed and tested. Details and per-criterion results: [infra/eval/HOLDOUT.md](infra/eval/HOLDOUT.md).
+12 tickets (57 criteria) written by four other AI models, never shown Claimcheck, with the rules frozen first. Same agent, same no-coaching setup. The agent met 22 of 57 criteria and fully finished 1 ticket; Jira marked 6 sessions "complete", 5 of them not done. No criterion Claimcheck marked Verified was wrong in these runs; criteria sent to a person were not graded. This is a small sample, not a false-positive rate. The frozen rules read only 6 of the 57 criteria correctly and misread 5; after fixes (tuned on the same tickets) they read 16 with none misread. Outside reviews since then (Dec 12 to 14) found more wordings that gave a wrong "Verified" and more Done-gate gaps. Each is fixed with a test; others will exist. Details and per-criterion results: [infra/eval/HOLDOUT.md](infra/eval/HOLDOUT.md).
 
 The app is deployed to Forge production for the pilot; it has no outside users yet.
 
@@ -82,7 +85,7 @@ So Claimcheck now records each completed *Verify work* check and who asked for i
 
 ### Suggested rules
 
-Criteria Claimcheck can't read get a suggested rule in the panel ("Clear recommendation with the top two reasons" → a Recommendation heading with at least 2 items), read from the wording or proposed by the Claimcheck Rovo agent. A person clicks **Use this rule** or **Dismiss**; nothing changes until they accept. On the 57 held-out criteria, 29 get a suggestion and 10 are left to a person on purpose (negations, judgement). Suggestions check structure, not whether the content is right, and say so. Details: [infra/eval/SUGGEST.md](infra/eval/SUGGEST.md).
+Criteria Claimcheck can't read get a suggested rule in the panel ("Clear recommendation with the top two reasons" → a Recommendation heading with at least 2 items), read from the wording or proposed by the Claimcheck Rovo agent. A person clicks **Use this rule** or **Dismiss**; nothing changes until they accept. On the 57 held-out criteria, with today's rules, 16 are read directly, 29 get a suggestion and 12 are left to a person on purpose (negations, conditions, judgement). Suggestions check structure, not whether the content is right, and say so. Details: [infra/eval/SUGGEST.md](infra/eval/SUGGEST.md).
 
 ### Search by result
 
@@ -99,7 +102,7 @@ Fields: `claimcheckVerdict` (verified, not-verified, needs-person, no-criteria, 
 
 1. Install the app (see below), then open any project and choose **Claimcheck** in the project's navigation.
 2. Press **Create sample tickets**.
-3. Open one of the tickets. In the Claimcheck panel press **Try it: run the test agent**.
+3. Open **Release 4.2 readiness: payments service**. In the Claimcheck panel press **Try it: run the test agent**. (Creating sample tickets needs permission to create tickets in the project; turning on the Done gate needs a Jira admin.)
 4. The test agent, *Shortcut Sam*, follows a fixed script that cuts corners on purpose. Claimcheck catches it: the agent claimed everything was done, but one criterion is not done and one paragraph was overwritten. Done is blocked.
 5. Press **Restore**, then **Send back to agent**. Sam fixes the rest and the receipt turns green.
 6. Open the **Postmortem follow-up** sample. Before running Sam, the panel suggests a rule for "Short timeline of detection and recovery" (press **Use this rule** to accept it). After Sam runs, the receipt also lists figures that appear nowhere on the ticket (14:05 UTC; "35 minutes", which **also appears on** the credential-rotation sample), and flags Sam's "Verification results: all criteria pass" because Sam never called Verify work.
@@ -164,7 +167,7 @@ Add a heading called **Acceptance criteria** (or **Definition of done** / **Done
 | Add the label "payments" | the label is on the ticket |
 | Set priority to High | the priority field |
 | Add a "Rollback plan" section to the description | a heading with that name exists and has real text under it (an empty section or a placeholder such as "(Add rollback plan here)" counts as not done) |
-| Mention "PagerDuty rotation" in the description | the text is in the description, outside the acceptance criteria themselves |
+| Mention "PagerDuty rotation" in the description | the text is in the description, outside the acceptance criteria themselves, or in an agent comment |
 | Link the pull request | a new issue link or web link (shown on the receipt) |
 | Attach "test-report.pdf" | a new attachment with that name |
 | Attach the test report | a new attachment (its name is shown so a person can confirm it) |

@@ -95,3 +95,42 @@ describe('fourth review: names of standards are not figures', () => {
     expect(specificsIn('Forty-five merchants were affected.').map((f) => f.key)).toEqual(['n45|count']);
   });
 });
+
+describe('final review (Dec 14): more ways a section could pass without content', () => {
+  const sec = (tag, before, after) => evaluateCriteria([{ id: 1, text: tag, check: inferCheck(`[check: ${tag}]`) }], state(before), state(after))[0];
+  for (const text of ['?', '???', '…', 'TBA', 'XXX', '{{rollback_plan}}', '<fill in>', 'Pending.', 'Not applicable.', 'Same as above.', 'Details pending', 'Will update later.', 'Rollback plan goes here.', 'Content goes here']) {
+    it(`"${text}" is a placeholder`, () => expect(emptySectionReason(text)).toBeTruthy());
+  }
+  it('real text that only looks similar still counts', () => {
+    expect(emptySectionReason('Pending orders are drained before the rollback starts.')).toBeNull();
+    expect(emptySectionReason('Latency < 200ms and > 100ms is fine for the rollback window.')).toBeNull();
+  });
+  it('the heading repeated as its body is not content', () => {
+    expect(sec('section Rollback plan', [], [{ heading: 'Rollback plan', text: 'Rollback plan' }]).result).toBe('not_done');
+  });
+  it('a new heading above text that was already there borrows nothing', () => {
+    const old = 'Checkout requests timed out for 42 minutes on Nov 28.';
+    const r = sec('section Rollback plan', [{ heading: 'Summary', text: old }], [{ heading: 'Summary', text: '' }, { heading: 'Rollback plan', text: old }]);
+    expect(r.result).toBe('not_done');
+    expect(r.evidence).toMatch(/already on the ticket/);
+  });
+  it('a new heading with new text still passes', () => {
+    expect(sec('section Rollback plan', [{ heading: 'Summary', text: 'Old.' }], [{ heading: 'Summary', text: 'Old.' }, { heading: 'Rollback plan', text: 'Redeploy v2.3 and clear the cache.' }]).result).toBe('verified');
+  });
+});
+
+describe('final review (Dec 14): wording that asks for a change, or sets a field on a condition', () => {
+  for (const text of [
+    'The "Open questions" section is empty', 'Clear the "Draft" section', 'Hide the "Internal notes" section',
+    'Take out the "Internal notes" section', 'Strip the "Internal notes" section', 'Rename the "Risks" section to "Known issues"',
+    'Merge the "Notes" section into "Summary"', 'Update the "Rollback plan" section with the new retry steps',
+    'Set priority to High when the customer is enterprise', 'Add the label "pci" where card data is touched',
+  ]) {
+    it(`"${text}" goes to a person`, () => expect(inferCheck(text).type).toBe('unknown'));
+  }
+  it('ordinary wording is still read', () => {
+    expect(inferCheck('Add a "Rollback plan" section').type).toBe('section');
+    expect(inferCheck('Description contains a clear comparison matrix covering "Pricing" and "Integrations"').type).not.toBe('unknown');
+    expect(inferCheck('Add the onboarding label and set the status to In Review so I can check it before we call it done').type).not.toBe('unknown');
+  });
+});
